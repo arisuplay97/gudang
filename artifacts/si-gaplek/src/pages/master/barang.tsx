@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { formatNumber, cn } from "@/lib/utils";
+import { formatNumber, cn, escapeHtml } from "@/lib/utils";
 import { BarcodeDisplay } from "@/components/barcode-display";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import { Button } from "@/components/ui/button";
@@ -112,8 +112,8 @@ function KpiCard({ label, value, icon: Icon, isActive = false, delay = 0, onClic
     >
       <Card
         className={cn(
-          "cursor-pointer transition-all border border-border/80 bg-card hover:border-foreground/30 shadow-xs rounded-xl",
-          isActive && "border-foreground/50 bg-muted/30"
+          "cursor-pointer transition-all border border-border/80 bg-card hover:border-primary/40 hover:shadow-md shadow-xs rounded-xl",
+          isActive && "border-primary/60 bg-primary/[0.04] shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]"
         )}
         onClick={onClick}
       >
@@ -303,10 +303,10 @@ export default function BarangPage() {
     const printWindow = window.open("", "_blank", "width=500,height=400");
     if (!printWindow) return;
     printWindow.document.write(`
-      <html><head><title>Barcode - ${item.name}</title>
+      <html><head><title>Barcode - ${escapeHtml(item.name)}</title>
       <style>body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;margin:0;}
       h3{margin:0 0 4px;}p{margin:0;color:#666;font-family:monospace;}</style></head>
-      <body><h3>${item.name}</h3><p>${item.code}</p><p style="margin-top:8px">Barcode: ${item.barcode ?? item.code}</p>
+      <body><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.code)}</p><p style="margin-top:8px">Barcode: ${escapeHtml(item.barcode ?? item.code)}</p>
       <script>setTimeout(()=>window.print(),300);<\/script></body></html>
     `);
     printWindow.document.close();

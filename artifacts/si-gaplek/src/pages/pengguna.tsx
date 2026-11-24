@@ -365,7 +365,7 @@ export default function PenggunaPage() {
                   type="password"
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder={editing ? "Kosongkan jika tak diubah" : "Minimal 6 karakter"}
+                  placeholder={editing ? "Kosongkan jika tak diubah" : "Minimal 8 karakter, huruf dan angka"}
                   className="h-9 text-xs"
                 />
               </div>
@@ -465,7 +465,7 @@ export default function PenggunaPage() {
               disabled={
                 !form.username ||
                 !form.fullName ||
-                (!editing && (!form.password || form.password.length < 6)) ||
+                (!editing && (!form.password || form.password.length < 8)) ||
                 (form.role === "CABANG" && !form.branchId) ||
                 save.isPending
               }

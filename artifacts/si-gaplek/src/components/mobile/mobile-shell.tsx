@@ -77,7 +77,7 @@ export function MobileShell({ children }: MobileShellProps) {
 
       {/* ── CLEAN SOLID FLOATING BOTTOM DOCK ── */}
       <div className="fixed bottom-3 inset-x-0 z-40 pointer-events-none px-4">
-        <nav className="pointer-events-auto max-w-[360px] mx-auto h-[62px] rounded-[22px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-[0_8px_28px_rgba(15,23,42,0.08)] px-2.5 flex items-center justify-between">
+        <nav className="pointer-events-auto max-w-[360px] mx-auto h-[62px] rounded-[22px] bg-white dark:bg-slate-900 border border-border shadow-[0_8px_28px_rgba(15,23,42,0.08)] px-2.5 flex items-center justify-between">
           {/* Beranda */}
           <button
             onClick={() => navigate("/")}

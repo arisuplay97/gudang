@@ -61,7 +61,7 @@ export function BarcodePrintLabel({
             className="flex flex-col items-center justify-between text-center aspect-square w-[230px] p-3.5 bg-white text-black border-2 border-zinc-900 rounded-lg shadow-xs"
             id="barcode-print-label"
         >
-            <div className="w-full pb-1 border-b border-zinc-300">
+            <div className="w-full pb-1 border-b border-border">
                 <p className="text-[9px] font-black uppercase tracking-wider text-zinc-700 leading-tight">
                     PERUMDAM TIRTA ARDHIA
                 </p>
@@ -74,7 +74,7 @@ export function BarcodePrintLabel({
                     {itemCode}
                 </p>
             </div>
-            <div className="p-1.5 bg-white border border-zinc-300 rounded-md flex items-center justify-center">
+            <div className="p-1.5 bg-white border border-border rounded-md flex items-center justify-center">
                 <QRCodeSVG
                     value={barcode}
                     size={120}

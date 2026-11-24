@@ -107,7 +107,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
         <div className="flex-1 overflow-y-auto p-6 bg-muted/30 dark:bg-zinc-950/60 print:p-0 print:bg-white flex justify-center">
           {layoutMode === "sheet" ? (
             /* Sheet Mode (A4 Grid Square Labels) */
-            <div className="w-full max-w-[860px] bg-white text-zinc-900 p-6 rounded-lg shadow-sm print:shadow-none print:p-0 print:border-0 border border-zinc-200">
+            <div className="w-full max-w-[860px] bg-white text-zinc-900 p-6 rounded-lg shadow-sm print:shadow-none print:p-0 print:border-0 border border-border">
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 print:grid-cols-3 gap-4 print:gap-3">
                 {printItems.map((item, index) => (
                   <div
@@ -115,7 +115,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
                     className="border-2 border-zinc-900 p-3.5 rounded-lg bg-white text-black flex flex-col items-center justify-between text-center aspect-square shadow-xs print:shadow-none print:break-inside-avoid print:border-2"
                   >
                     {/* Header: Perumdam & Nama Barang */}
-                    <div className="w-full pb-1.5 border-b border-zinc-300">
+                    <div className="w-full pb-1.5 border-b border-border">
                       <p className="text-[9px] font-black uppercase tracking-wider text-zinc-700 leading-tight">
                         PERUMDAM TIRTA ARDHIA
                       </p>
@@ -132,7 +132,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
                     </div>
 
                     {/* Large QR Code with prominent center logo */}
-                    <div className="p-1.5 bg-white border border-zinc-300 rounded-md flex items-center justify-center">
+                    <div className="p-1.5 bg-white border border-border rounded-md flex items-center justify-center">
                       <QRCodeSVG
                         value={item.barcode || item.code}
                         size={110}
@@ -160,7 +160,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
                   className="w-full max-w-[240px] aspect-square bg-white text-zinc-900 border-2 border-zinc-900 p-3.5 rounded-lg flex flex-col items-center justify-between text-center mx-auto print:w-[60mm] print:h-[60mm] print:break-after-page print:border-2"
                 >
                   {/* Header */}
-                  <div className="w-full pb-1.5 border-b border-zinc-300">
+                  <div className="w-full pb-1.5 border-b border-border">
                     <p className="text-[9px] font-black uppercase tracking-wider text-zinc-700 leading-none">
                       PERUMDAM LOMBOK TENGAH
                     </p>
@@ -177,7 +177,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
                   </div>
 
                   {/* Large QR Code with prominent logo */}
-                  <div className="p-1.5 bg-white border border-zinc-300 rounded flex items-center justify-center">
+                  <div className="p-1.5 bg-white border border-border rounded flex items-center justify-center">
                     <QRCodeSVG
                       value={item.barcode || item.code}
                       size={115}

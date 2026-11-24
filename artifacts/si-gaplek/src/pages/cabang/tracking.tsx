@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, escapeHtml } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileTrackingView } from "@/components/mobile/mobile-tracking-view";
@@ -101,10 +101,10 @@ function TrackingMapLeaflet({ gisLocations = [] }: { gisLocations?: any[] }) {
           .addTo(map)
           .bindPopup(`
             <div style="font-size: 12px; line-height: 1.4;">
-              <p style="font-weight: bold; margin: 0 0 2px 0;">${loc.itemName}</p>
-              <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">${loc.itemCode} · Ref: ${loc.referenceNo}</p>
-              <p style="margin: 0;">Cabang: <strong>${loc.branchName}</strong></p>
-              <p style="margin: 0;">Kuantitas: <strong>${loc.allocationQuantity} unit</strong></p>
+              <p style="font-weight: bold; margin: 0 0 2px 0;">${escapeHtml(loc.itemName)}</p>
+              <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">${escapeHtml(loc.itemCode)} · Ref: ${escapeHtml(loc.referenceNo)}</p>
+              <p style="margin: 0;">Cabang: <strong>${escapeHtml(loc.branchName)}</strong></p>
+              <p style="margin: 0;">Kuantitas: <strong>${escapeHtml(loc.allocationQuantity)} unit</strong></p>
               <p style="color: #059669; font-family: monospace; font-size: 10px; margin: 2px 0 0 0;">GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)}</p>
             </div>
           `);
@@ -689,8 +689,8 @@ export default function CabangTrackingPage() {
                   setStatusFilter(statusFilter === card.filterVal ? "all" : card.filterVal);
                 }
               }}
-              className={`cursor-pointer transition-all border border-border/80 bg-card hover:border-foreground/30 shadow-xs ${
-                isActive ? "border-foreground/50 bg-muted/30" : ""
+              className={`cursor-pointer transition-all border border-border/80 bg-card hover:border-primary/40 hover:shadow-md shadow-xs ${
+                isActive ? "border-primary/60 bg-primary/[0.04] shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]" : ""
               }`}
             >
               <CardContent className="p-3.5 flex items-center justify-between">
@@ -837,7 +837,7 @@ export default function CabangTrackingPage() {
                 return (
                   <Card
                     key={track.id}
-                    className="p-4 border border-border/80 bg-card hover:border-foreground/30 transition-colors shadow-xs group cursor-pointer"
+                    className="p-4 border border-border/80 bg-card hover:border-primary/40 hover:shadow-md transition-colors shadow-xs group cursor-pointer"
                     onClick={() => setSelectedTrackingUuid(track.uuid)}
                   >
                     <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-4">
@@ -1092,7 +1092,7 @@ export default function CabangTrackingPage() {
                     itemsInCol.map((track) => (
                       <Card
                         key={track.id}
-                        className="p-3 border border-border/80 shadow-xs cursor-pointer hover:border-foreground/30 transition-all bg-card"
+                        className="p-3 border border-border/80 shadow-xs cursor-pointer hover:border-primary/40 hover:shadow-md transition-all bg-card"
                         onClick={() => setSelectedTrackingUuid(track.uuid)}
                       >
                         <div className="space-y-1.5">

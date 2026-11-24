@@ -56,3 +56,8 @@ export function roleLabel(role: string): string {
   };
   return map[role] ?? role;
 }
+
+/** Escape teks sebelum disisipkan ke string HTML (mis. jendela cetak) untuk mencegah XSS. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}

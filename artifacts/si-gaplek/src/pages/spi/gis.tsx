@@ -889,7 +889,17 @@ export default function SpiGisPage() {
     refetch();
   };
 
-  const qgisFeedUrl = `${window.location.origin}/api/gis/material-locations?token=sigaplek-qgis`;
+  // Token feed QGIS berasal dari env server (GIS_FEED_TOKEN), tidak lagi ditanam di kode.
+  const [qgisFeedToken, setQgisFeedToken] = useState<string | null>(null);
+  useEffect(() => {
+    fetch("/api/gis/feed-token", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setQgisFeedToken(d?.token ?? null))
+      .catch(() => setQgisFeedToken(null));
+  }, []);
+  const qgisFeedUrl = qgisFeedToken
+    ? `${window.location.origin}/api/gis/material-locations?token=${encodeURIComponent(qgisFeedToken)}`
+    : "Feed QGIS belum aktif: setel GIS_FEED_TOKEN di server";
 
   const handleCopyQgisUrl = () => {
     navigator.clipboard.writeText(qgisFeedUrl);
@@ -958,7 +968,7 @@ FROM pdam_material_gis;`;
       <style>{GIS_CARTOGRAPHY_CSS}</style>
 
       {/* ─── Clean White GIS Command Bar ─── */}
-      <div className="bg-white dark:bg-card border border-slate-200/90 dark:border-border rounded-xl px-3.5 py-2.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+      <div className="bg-white dark:bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
         {/* Left: Title & Status Filter Pills */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
@@ -967,7 +977,7 @@ FROM pdam_material_gis;`;
             </h1>
             <Badge
               variant="outline"
-              className="text-[10px] font-medium border-slate-200 text-slate-600 bg-slate-50"
+              className="text-[10px] font-medium border-border text-slate-600 bg-slate-50"
             >
               Lombok Tengah
             </Badge>
@@ -976,7 +986,7 @@ FROM pdam_material_gis;`;
           <div className="h-4 w-[1px] bg-slate-200 hidden sm:block" />
 
           {/* Clean Light Segmented Status Filter */}
-          <div className="flex items-center bg-slate-100 dark:bg-muted p-0.5 rounded-lg border border-slate-200/80 dark:border-border text-xs">
+          <div className="flex items-center bg-slate-100 dark:bg-muted p-0.5 rounded-lg border border-border text-xs">
             <button
               type="button"
               onClick={() => setSelectedStatus("ALL")}
@@ -1023,7 +1033,7 @@ FROM pdam_material_gis;`;
               placeholder="Cari material, kode, SPK..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-7 h-8 text-xs bg-white dark:bg-background border-slate-200"
+              className="pl-8 pr-7 h-8 text-xs bg-white dark:bg-background border-border"
             />
             {searchQuery && (
               <button
@@ -1037,7 +1047,7 @@ FROM pdam_material_gis;`;
 
           <div className="w-[150px]">
             <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-              <SelectTrigger className="h-8 text-xs bg-white dark:bg-background border-slate-200 px-2.5">
+              <SelectTrigger className="h-8 text-xs bg-white dark:bg-background border-border px-2.5">
                 <SelectValue placeholder="Semua Cabang" />
               </SelectTrigger>
               <SelectContent>
@@ -1053,7 +1063,7 @@ FROM pdam_material_gis;`;
 
           <div className="w-[168px]">
             <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-              <SelectTrigger className="h-8 text-xs bg-white dark:bg-background border-slate-200 px-2.5">
+              <SelectTrigger className="h-8 text-xs bg-white dark:bg-background border-border px-2.5">
                 <SelectValue placeholder="Semua Kategori" />
               </SelectTrigger>
               <SelectContent>
@@ -1086,7 +1096,7 @@ FROM pdam_material_gis;`;
             variant="outline"
             size="sm"
             onClick={() => setFitTrigger((prev) => prev + 1)}
-            className="h-8 px-2.5 text-xs gap-1.5 border-slate-200 bg-white hover:bg-slate-50"
+            className="h-8 px-2.5 text-xs gap-1.5 border-border bg-white hover:bg-slate-50"
             title="Pusatkan seluruh titik material"
           >
             <Crosshair className="w-3.5 h-3.5" />
@@ -1104,7 +1114,7 @@ FROM pdam_material_gis;`;
             className={`h-8 px-2.5 text-xs gap-1.5 ${
               extConfig.enabled
                 ? "border-emerald-500/50 text-emerald-700 bg-emerald-50"
-                : "border-slate-200 bg-white hover:bg-slate-50"
+                : "border-border bg-white hover:bg-slate-50"
             }`}
             title="Integrasi QGIS & PostGIS"
           >
@@ -1116,7 +1126,7 @@ FROM pdam_material_gis;`;
             variant="outline"
             size="sm"
             onClick={toggleMapFullscreen}
-            className="h-8 w-8 p-0 border-slate-200 bg-white hover:bg-slate-50"
+            className="h-8 w-8 p-0 border-border bg-white hover:bg-slate-50"
             title={isMapFullscreen ? "Keluar Layar Penuh" : "Layar Penuh"}
           >
             {isMapFullscreen ? (
@@ -1131,7 +1141,7 @@ FROM pdam_material_gis;`;
       {/* ─── Map Workspace Container ─── */}
       <div
         ref={mapWrapperRef}
-        className={`flex-1 overflow-hidden border border-slate-200/90 dark:border-border shadow-xs relative bg-slate-100 flex ${
+        className={`flex-1 overflow-hidden border border-border shadow-xs relative bg-slate-100 flex ${
           isMapFullscreen ? "h-screen w-screen rounded-none z-[9999]" : "rounded-xl"
         }`}
       >
@@ -1139,7 +1149,7 @@ FROM pdam_material_gis;`;
         <div className="relative flex-1 h-full min-w-0 overflow-hidden">
           {isLoading && (
             <div className="absolute inset-0 z-[1000] bg-white/70 flex items-center justify-center backdrop-blur-xs">
-              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 shadow-md text-slate-700 text-xs font-medium">
+              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-border shadow-md text-slate-700 text-xs font-medium">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
                 <span>Memuat data geospasial Lombok Tengah...</span>
               </div>
@@ -1148,7 +1158,7 @@ FROM pdam_material_gis;`;
 
           {filteredFeatures.length === 0 && !isLoading && (
             <div className="absolute inset-0 z-[500] pointer-events-none flex items-center justify-center">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-lg max-w-xs text-center pointer-events-auto">
+              <div className="bg-white border border-border rounded-xl p-5 shadow-lg max-w-xs text-center pointer-events-auto">
                 <MapPin className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-sm font-semibold text-slate-800">
                   Tidak Ada Titik yang Cocok
@@ -1356,7 +1366,7 @@ FROM pdam_material_gis;`;
           </MapContainer>
 
           {/* ─── Top-Right: Clean White Basemap Switcher (No API Key Required) ─── */}
-          <div className="absolute top-3 right-3 z-[400] flex items-center bg-white/95 dark:bg-card/95 backdrop-blur-md p-1 rounded-xl border border-slate-200/90 dark:border-border shadow-md text-xs gap-1 flex-wrap">
+          <div className="absolute top-3 right-3 z-[400] flex items-center bg-white/95 dark:bg-card/95 backdrop-blur-md p-1 rounded-xl border border-border shadow-md text-xs gap-1 flex-wrap">
             {(
               [
                 "esri_hybrid",
@@ -1387,11 +1397,11 @@ FROM pdam_material_gis;`;
           </div>
 
           {/* ─── Bottom-Left: Clean White Legenda GIS Card (Restored Light Style) ─── */}
-          <div className="absolute bottom-3 left-3 z-[400] w-64 bg-white/95 dark:bg-card/95 text-slate-800 dark:text-foreground backdrop-blur-md rounded-xl border border-slate-200/90 dark:border-border shadow-lg text-xs overflow-hidden">
+          <div className="absolute bottom-3 left-3 z-[400] w-64 bg-white/95 dark:bg-card/95 text-slate-800 dark:text-foreground backdrop-blur-md rounded-xl border border-border shadow-lg text-xs overflow-hidden">
             <button
               type="button"
               onClick={() => setLegendCollapsed(!legendCollapsed)}
-              className="w-full px-3.5 py-2.5 flex items-center justify-between border-b border-slate-200/70 dark:border-border hover:bg-slate-50/80 transition-colors"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between border-b border-border hover:bg-slate-50/80 transition-colors"
             >
               <span className="font-semibold text-slate-800 dark:text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
@@ -1456,7 +1466,7 @@ FROM pdam_material_gis;`;
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-slate-200/70 dark:border-border space-y-1.5 text-[11px]">
+                <div className="pt-2 border-t border-border space-y-1.5 text-[11px]">
                   <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block px-1">
                     Status &amp; Simbol
                   </span>
@@ -1486,7 +1496,7 @@ FROM pdam_material_gis;`;
           </div>
 
           {/* ─── Bottom-Right: Clean White Coordinate Readout Bar ─── */}
-          <div className="hidden sm:flex absolute bottom-3 right-3 z-[400] items-center gap-2 bg-white/95 dark:bg-card/95 text-slate-700 dark:text-foreground backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-200/90 dark:border-border text-[11px] font-mono shadow-md pointer-events-none">
+          <div className="hidden sm:flex absolute bottom-3 right-3 z-[400] items-center gap-2 bg-white/95 dark:bg-card/95 text-slate-700 dark:text-foreground backdrop-blur-md px-3 py-1.5 rounded-lg border border-border text-[11px] font-mono shadow-md pointer-events-none">
             <span>
               {cursorCoords
                 ? `${cursorCoords[0].toFixed(6)}, ${cursorCoords[1].toFixed(6)}`
@@ -1501,7 +1511,7 @@ FROM pdam_material_gis;`;
 
         {/* ─── Right Pane: Clean White Detail Inspector Panel ─── */}
         {selectedFeature && (
-          <aside className="w-full sm:w-80 md:w-[370px] h-full bg-white dark:bg-card border-l border-slate-200 dark:border-border flex flex-col z-[450] shrink-0">
+          <aside className="w-full sm:w-80 md:w-[370px] h-full bg-white dark:bg-card border-l border-border flex flex-col z-[450] shrink-0">
             {/* Inspector Header */}
             {(() => {
               const currentCat = getAccessoryCategory(
@@ -1513,7 +1523,7 @@ FROM pdam_material_gis;`;
               const isDev = selectedFeature.properties.locationMismatch;
 
               return (
-                <div className="p-3.5 border-b border-slate-200/80 dark:border-border bg-slate-50/60 dark:bg-muted/20 flex items-start justify-between gap-2">
+                <div className="p-3.5 border-b border-border bg-slate-50/60 dark:bg-muted/20 flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
                       {isCross ? (
@@ -1579,7 +1589,7 @@ FROM pdam_material_gis;`;
 
             {/* Cluster Node Switcher */}
             {coLocatedFeatures.length > 1 && (
-              <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-muted/35 border-b border-slate-200/80 dark:border-border space-y-1.5 shrink-0">
+              <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-muted/35 border-b border-border space-y-1.5 shrink-0">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-slate-700 dark:text-foreground">
                     Titik Gabungan ({coLocatedFeatures.length} Aksesoris)
@@ -1610,7 +1620,7 @@ FROM pdam_material_gis;`;
                         className={`px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shrink-0 border transition-all ${
                           isCurrent
                             ? "bg-primary text-primary-foreground border-primary font-semibold shadow-2xs"
-                            : "bg-white border-slate-200 text-slate-600 hover:text-slate-900"
+                            : "bg-white border-border text-slate-600 hover:text-slate-900"
                         }`}
                       >
                         <span
@@ -1638,7 +1648,7 @@ FROM pdam_material_gis;`;
                   </span>
                   {selectedFeature.properties.photoBeforeUrl &&
                     selectedFeature.properties.photoAfterUrl && (
-                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-border text-[11px]">
                         <button
                           type="button"
                           onClick={() => setActivePhotoTab("after")}
@@ -1675,7 +1685,7 @@ FROM pdam_material_gis;`;
 
                   return displayPhotoUrl ? (
                     <div
-                      className="relative rounded-xl overflow-hidden border border-slate-200 group cursor-pointer aspect-[16/10] bg-slate-100"
+                      className="relative rounded-xl overflow-hidden border border-border group cursor-pointer aspect-[16/10] bg-slate-100"
                       onClick={() => setPreviewPhoto(displayPhotoUrl)}
                     >
                       <img
@@ -1699,7 +1709,7 @@ FROM pdam_material_gis;`;
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+                    <div className="rounded-xl border border-dashed border-border bg-slate-50 p-4 text-center">
                       <p className="text-xs text-slate-400">
                         Foto fisik belum dilampirkan
                       </p>
@@ -1750,7 +1760,7 @@ FROM pdam_material_gis;`;
                   Informasi Teknis &amp; Lokasi
                 </span>
 
-                <div className="border border-slate-200/90 dark:border-border rounded-xl divide-y divide-slate-100 dark:divide-border bg-white dark:bg-background text-xs overflow-hidden">
+                <div className="border border-border rounded-xl divide-y divide-slate-100 dark:divide-border bg-white dark:bg-background text-xs overflow-hidden">
                   <div className="grid grid-cols-[115px_1fr] px-3 py-2 items-center">
                     <span className="text-slate-500">Cabang</span>
                     <span className="font-semibold text-slate-900 dark:text-foreground text-right truncate">
@@ -1844,11 +1854,11 @@ FROM pdam_material_gis;`;
             </div>
 
             {/* Clean Footer Actions */}
-            <div className="p-3 border-t border-slate-200/80 dark:border-border bg-slate-50/50 dark:bg-muted/15 flex items-center gap-2 shrink-0">
+            <div className="p-3 border-t border-border bg-slate-50/50 dark:bg-muted/15 flex items-center gap-2 shrink-0">
               <Button
                 variant="outline"
                 size="sm"
-                className="flex-1 h-8 text-xs gap-1.5 border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                className="flex-1 h-8 text-xs gap-1.5 border-border bg-white hover:bg-slate-50 text-slate-700"
                 onClick={() => setStreetViewFeature(selectedFeature)}
               >
                 <Eye className="w-3.5 h-3.5 text-emerald-600" />
@@ -1873,7 +1883,7 @@ FROM pdam_material_gis;`;
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 w-8 p-0 shrink-0 border-slate-200 bg-white hover:bg-slate-50"
+                className="h-8 w-8 p-0 shrink-0 border-border bg-white hover:bg-slate-50"
                 onClick={() => {
                   setFocusZoom(18);
                   setFocusedCoords([
@@ -1893,20 +1903,20 @@ FROM pdam_material_gis;`;
         {streetViewFeature && (
           <div className="fixed inset-0 z-[3000] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 md:p-6">
             <div
-              className={`relative bg-white dark:bg-card rounded-xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden ${
+              className={`relative bg-white dark:bg-card rounded-xl border border-border shadow-2xl flex flex-col overflow-hidden ${
                 isStreetViewFullscreen
                   ? "w-full h-full rounded-none"
                   : "w-full max-w-5xl h-[86vh]"
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-4 py-3 bg-slate-50 dark:bg-muted/40 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="px-4 py-3 bg-slate-50 dark:bg-muted/40 border-b border-border flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="text-sm font-bold text-slate-900 dark:text-foreground">
                       Street View 360&deg; Panorama
                     </h2>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-border text-slate-600">
                       {streetViewFeature.geometry.coordinates[1].toFixed(6)},{" "}
                       {streetViewFeature.geometry.coordinates[0].toFixed(6)}
                     </span>
@@ -1918,7 +1928,7 @@ FROM pdam_material_gis;`;
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 text-xs">
+                  <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-border text-xs">
                     <button
                       type="button"
                       onClick={() => setStreetViewMode("pano")}
@@ -2010,7 +2020,7 @@ FROM pdam_material_gis;`;
             onClick={() => setPreviewPhoto(null)}
           >
             <div
-              className="relative max-w-3xl max-h-[85vh] rounded-xl overflow-hidden shadow-2xl bg-white border border-slate-200"
+              className="relative max-w-3xl max-h-[85vh] rounded-xl overflow-hidden shadow-2xl bg-white border border-border"
               onClick={(e) => e.stopPropagation()}
             >
               <img

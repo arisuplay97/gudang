@@ -48,6 +48,9 @@ import {
   Layers,
   Sparkle,
   CornerDownLeft,
+  ArrowUp,
+  ChevronDown,
+  Plus,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -161,6 +164,153 @@ export function renderFormattedText(text: string) {
     }
     return part;
   });
+}
+
+/** Logo kecil Tiara: dipakai sebagai avatar asisten. */
+function TiaraMark({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid place-items-center rounded-full bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 text-white shadow-[0_6px_14px_-6px_rgb(37_99_235/0.7)] ${className}`}
+    >
+      <Sparkles className="h-[52%] w-[52%]" strokeWidth={2} />
+    </span>
+  );
+}
+
+type MdBlock =
+  | { type: "heading"; text: string }
+  | { type: "ul" | "ol" | "p"; lines: string[] }
+  | { type: "quote"; text: string }
+  | { type: "table"; header: string[]; rows: string[][] };
+
+const MD_BULLET = /^\s*[-*•]\s+/;
+const MD_NUMBERED = /^\s*\d+[.)]\s+/;
+const MD_HEADING = /^\s*#{1,4}\s+/;
+const MD_QUOTE = /^\s*>\s?/;
+const mdCells = (line: string) => line.split("|").map((c) => c.trim()).filter(Boolean);
+
+/** Memecah teks jawaban menjadi blok markdown ringan (judul, daftar, tabel, kutipan, paragraf). */
+function parseMarkdownBlocks(content: string): MdBlock[] {
+  const lines = content.replace(/\r/g, "").split("\n");
+  const blocks: MdBlock[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+    if (line.includes("|") && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] || "")) {
+      const header = mdCells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|")) rows.push(mdCells(lines[i++]));
+      blocks.push({ type: "table", header, rows });
+      continue;
+    }
+    if (MD_HEADING.test(line)) {
+      blocks.push({ type: "heading", text: line.replace(MD_HEADING, "") });
+      i++;
+      continue;
+    }
+    if (MD_QUOTE.test(line)) {
+      const parts: string[] = [];
+      while (i < lines.length && MD_QUOTE.test(lines[i])) parts.push(lines[i++].replace(MD_QUOTE, ""));
+      blocks.push({ type: "quote", text: parts.join(" ") });
+      continue;
+    }
+    const matcher = MD_BULLET.test(line) ? MD_BULLET : MD_NUMBERED.test(line) ? MD_NUMBERED : null;
+    if (matcher) {
+      const items: string[] = [];
+      while (i < lines.length && matcher.test(lines[i])) items.push(lines[i++].replace(matcher, ""));
+      blocks.push({ type: matcher === MD_BULLET ? "ul" : "ol", lines: items });
+      continue;
+    }
+    const para: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !MD_HEADING.test(lines[i]) &&
+      !MD_QUOTE.test(lines[i]) &&
+      !MD_BULLET.test(lines[i]) &&
+      !MD_NUMBERED.test(lines[i])
+    ) {
+      para.push(lines[i++]);
+    }
+    blocks.push({ type: "p", lines: para });
+  }
+  return blocks;
+}
+
+/** Render jawaban asisten sebagai node React (tanpa innerHTML, aman dari XSS). */
+function MessageContent({ content }: { content: string }) {
+  const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
+  return (
+    <div className="space-y-3 break-words text-[15px] leading-7 text-foreground">
+      {blocks.map((block, idx) => {
+        switch (block.type) {
+          case "heading":
+            return (
+              <h3 key={idx} className="pt-1 text-[16.5px] font-semibold leading-snug tracking-[-0.01em]">
+                {renderFormattedText(block.text)}
+              </h3>
+            );
+          case "quote":
+            return (
+              <blockquote key={idx} className="rounded-r-lg border-l-[3px] border-primary/40 bg-primary/[0.04] py-1.5 pl-3.5 pr-3 text-[14.5px] text-muted-foreground">
+                {renderFormattedText(block.text)}
+              </blockquote>
+            );
+          case "ul":
+            return (
+              <ul key={idx} className="list-disc space-y-1.5 pl-5 marker:text-muted-foreground/60">
+                {block.lines.map((l, i) => (
+                  <li key={i} className="pl-1">{renderFormattedText(l)}</li>
+                ))}
+              </ul>
+            );
+          case "ol":
+            return (
+              <ol key={idx} className="list-decimal space-y-1.5 pl-5 marker:font-medium marker:text-muted-foreground">
+                {block.lines.map((l, i) => (
+                  <li key={i} className="pl-1">{renderFormattedText(l)}</li>
+                ))}
+              </ol>
+            );
+          case "table":
+            return (
+              <div key={idx} className="overflow-x-auto rounded-xl bg-muted/50">
+                <table className="w-full text-left text-[13px] leading-5">
+                  <thead>
+                    <tr className="text-[11.5px] uppercase tracking-[0.05em] text-muted-foreground">
+                      {block.header.map((h, i) => (
+                        <th key={i} className="whitespace-nowrap px-3.5 py-2.5 font-semibold">{renderFormattedText(h)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={r} className="border-t border-border/70">
+                        {row.map((col, c) => (
+                          <td key={c} className="px-3.5 py-2.5 align-top">{renderFormattedText(col)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          default:
+            return (
+              <p key={idx} className="whitespace-pre-line">
+                {renderFormattedText(block.lines.join("\n"))}
+              </p>
+            );
+        }
+      })}
+    </div>
+  );
 }
 
 const STARTER_PROMPTS = [
@@ -300,16 +450,19 @@ export default function AiAssistantPage() {
   // Save config (Local + Central Server Database)
   const handleSaveConfig = async () => {
     const newConfig = { ...config, apiKey: tempApiKey.trim() };
-    setConfig(newConfig);
-    localStorage.setItem("sigaplek_ai_config", JSON.stringify(newConfig));
 
     if (isAdmin) {
       setIsSavingConfig(true);
       try {
-        await apiFetch("/api/ai/config", {
+        const saved = await apiFetch<{ config?: { apiKey?: string } }>("/api/ai/config", {
           method: "POST",
           body: JSON.stringify(newConfig),
         });
+        // Kunci asli hanya disimpan terenkripsi di server; peramban cukup menyimpan versi tersamar.
+        const safeConfig = { ...newConfig, apiKey: saved?.config?.apiKey ?? "" };
+        setConfig(safeConfig);
+        setTempApiKey(safeConfig.apiKey);
+        localStorage.setItem("sigaplek_ai_config", JSON.stringify(safeConfig));
         toast({
           title: "Konfigurasi AI Disimpan",
           description: `Konfigurasi model ${newConfig.model} berhasil disimpan ke database.`,
@@ -317,14 +470,16 @@ export default function AiAssistantPage() {
         setSettingsOpen(false);
       } catch (err: any) {
         toast({
-          title: "Tersimpan Lokal",
-          description: `Tersimpan di peramban ini (${err.message}).`,
+          title: "Gagal menyimpan konfigurasi",
+          description: err?.message || "Server tidak dapat menyimpan konfigurasi AI.",
+          variant: "destructive",
         });
-        setSettingsOpen(false);
       } finally {
         setIsSavingConfig(false);
       }
     } else {
+      setConfig(newConfig);
+      localStorage.setItem("sigaplek_ai_config", JSON.stringify(newConfig));
       setSettingsOpen(false);
       toast({
         title: "Konfigurasi AI Disimpan Lokal",
@@ -346,6 +501,23 @@ export default function AiAssistantPage() {
 
   const liveItems = useMemo(() => itemsData?.data || [], [itemsData]);
   const liveGis = useMemo(() => gisData?.features || [], [gisData]);
+
+  // Composer: tinggi mengikuti isi
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [inputQuery]);
+
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour < 11) return "Selamat pagi";
+    if (hour < 15) return "Selamat siang";
+    if (hour < 18) return "Selamat sore";
+    return "Selamat malam";
+  }, []);
 
   // Auto scroll
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -461,7 +633,7 @@ PANDUAN EKSKLUSIF:
 
     // 2. Fallback: Eksekusi langsung dari browser jika kunci lokal tersedia
     const hasCustomUrl = !!config.customBaseUrl?.trim();
-    const hasValidKey = !!(config.apiKey && config.apiKey.trim().length > 3);
+    const hasValidKey = !!(config.apiKey && config.apiKey.trim().length > 3 && !config.apiKey.includes("•"));
 
     if (hasValidKey || (config.provider === "ollama" || config.provider === "custom" && hasCustomUrl)) {
       try {
@@ -854,401 +1026,296 @@ Analisis pengawasan terkait: *"${userPrompt}"*:
     }
   };
 
-  return (
-    <div className="flex h-[calc(100vh-3.5rem)] overflow-hidden bg-background">
-      {/* ── Left Sessions & Feeds Sidebar ── */}
-      <aside className="w-72 border-r border-border bg-muted/20 flex flex-col shrink-0 hidden md:flex">
-        {/* New Chat Button */}
-        <div className="p-3.5 border-b border-border flex items-center gap-2">
-          <Button
-            onClick={handleNewSession}
-            variant="default"
-            size="sm"
-            className="w-full justify-start gap-2 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white shadow-xs text-xs h-9"
+  const firstName = (user?.fullName || "").trim().split(/\s+/)[0] || "";
+  const hasMessages = activeSession.messages.length > 0;
+  const usesServerKey = !!config.apiKey;
+  const modelLabel = usesServerKey ? config.model : "Mesin analitik lokal";
+
+  const openSettings = () => {
+    setTempApiKey(config.apiKey);
+    setSettingsOpen(true);
+  };
+
+  const composer = (
+    <form
+      onSubmit={handleSubmit}
+      className="rounded-[26px] bg-card p-2 dark:bg-secondary shadow-[0_0_0_1px_rgb(16_24_40/0.07),0_2px_4px_rgb(16_24_40/0.04),0_16px_40px_-16px_rgb(16_24_40/0.22)] transition-shadow focus-within:shadow-[0_0_0_1px_hsl(var(--primary)/0.45),0_0_0_4px_hsl(var(--primary)/0.1),0_16px_40px_-16px_rgb(16_24_40/0.22)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.1),0_16px_40px_-16px_rgb(0_0_0/0.7)]"
+    >
+      <textarea
+        ref={composerRef}
+        value={inputQuery}
+        onChange={(e) => setInputQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            handleSubmit();
+          }
+        }}
+        placeholder="Tanyakan sesuatu ke Tiara…"
+        aria-label="Pesan untuk Tiara Assistant"
+        rows={1}
+        className="block max-h-[220px] min-h-[52px] w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-[15px] leading-6 text-foreground outline-none placeholder:text-muted-foreground/75"
+      />
+      <div className="flex items-center justify-between gap-2 px-1.5 pb-0.5 pt-1">
+        <button
+          type="button"
+          onClick={openSettings}
+          title="Pengaturan model & API key"
+          className="flex h-9 min-w-0 items-center gap-2 rounded-full px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${usesServerKey ? "bg-emerald-500" : "bg-amber-500"}`} />
+          <span className="truncate">{modelLabel}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+        </button>
+        <div className="flex items-center gap-2.5">
+          <span className="hidden text-[11.5px] text-muted-foreground/80 sm:inline">
+            Enter kirim · Shift+Enter baris baru
+          </span>
+          <button
+            type="submit"
+            disabled={!inputQuery.trim() || isGenerating}
+            aria-label="Kirim pesan"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_14px_-6px_hsl(var(--primary)/0.7)] transition-[transform,opacity,background-color] hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground/60 disabled:shadow-none"
           >
-            <Sparkles className="w-4 h-4" />
-            Sesi Analisis Baru
-          </Button>
+            <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.25} />
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+
+  return (
+    <div className="flex h-[calc(100dvh-11rem)] gap-3 overflow-hidden px-3 pb-3 sm:h-[calc(100dvh-4rem)] lg:px-6 lg:pb-4">
+      {/* ── Riwayat percakapan ── */}
+      <aside className="hidden w-60 shrink-0 flex-col md:flex">
+        <button
+          type="button"
+          onClick={handleNewSession}
+          className="flex h-10 items-center gap-2.5 rounded-xl bg-card px-3 text-[13.5px] font-semibold text-foreground shadow-[var(--surface-shadow)] transition-shadow hover:shadow-[var(--surface-shadow-hover)]"
+        >
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground">
+            <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </span>
+          Percakapan baru
+        </button>
+
+        <div className="mt-5 flex items-center justify-between px-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/70">
+          <span>Riwayat</span>
+          <span>{sessions.length}</span>
         </div>
 
-        {/* Sessions List */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
-          <div className="px-2 py-1.5 text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between">
-            <span>Riwayat Analisis</span>
-            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">
-              {sessions.length} Sesi
-            </Badge>
-          </div>
-
-          {sessions.map((sess) => (
-            <div
-              key={sess.title + sess.id}
-              onClick={() => setActiveSessionId(sess.id)}
-              className={`group flex items-center justify-between px-2.5 py-2 rounded-lg cursor-pointer text-xs transition-all ${
-                sess.id === activeSessionId
-                  ? "bg-primary/10 text-primary font-semibold border border-primary/20 shadow-2xs"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{sess.title}</span>
-              </div>
-              <button
-                onClick={(e) => handleDeleteSession(sess.id, e)}
-                className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-500 rounded transition-opacity"
-                title="Hapus sesi"
+        <div className="mt-1.5 flex-1 space-y-0.5 overflow-y-auto pr-1">
+          {sessions.map((sess) => {
+            const active = sess.id === activeSessionId;
+            return (
+              <div
+                key={sess.title + sess.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => setActiveSessionId(sess.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") setActiveSessionId(sess.id);
+                }}
+                className={`group flex h-9 cursor-pointer items-center justify-between gap-2 rounded-[10px] px-2.5 text-[13px] transition-colors ${
+                  active
+                    ? "bg-foreground/[0.07] font-semibold text-foreground"
+                    : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground"
+                }`}
               >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
+                <span className="truncate">{sess.title}</span>
+                <button
+                  type="button"
+                  onClick={(e) => handleDeleteSession(sess.id, e)}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-600 focus-visible:opacity-100 group-hover:opacity-100"
+                  title="Hapus percakapan"
+                  aria-label={`Hapus percakapan ${sess.title}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
         </div>
-
       </aside>
 
-      {/* ── Main Chat Area ── */}
-      <main className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden relative">
-        {/* Terminal Header */}
-        <header className="h-14 px-4 border-b border-border bg-card/80 backdrop-blur-sm flex items-center justify-between shrink-0 gap-3 z-10">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-              <Bot className="w-4 h-4 text-foreground" />
-            </div>
+      {/* ── Area percakapan ── */}
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow-[var(--surface-shadow)]">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <TiaraMark className="h-7 w-7" />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-sm font-semibold text-foreground truncate">
-                  Tiara Assistant
-                </h1>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] py-0 border-sky-500/30 text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/30 hidden sm:inline-flex"
-                >
-                  Audit, Distribusi & GIS
-                </Badge>
-              </div>
-              <p className="text-[11px] text-muted-foreground truncate">
-                Asisten Ahli Audit, Distribusi & Pengawasan Lapangan
-              </p>
+              <h1 className="truncate text-[14px] font-semibold leading-tight text-foreground">
+                {hasMessages ? activeSession.title : "Tiara Assistant"}
+              </h1>
+              <p className="truncate text-[11.5px] text-muted-foreground">Audit, distribusi &amp; pengawasan lapangan</p>
             </div>
           </div>
 
-          {/* Right Header Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
-              className="h-8 text-xs gap-1.5 border-border"
-              onClick={handleClearCurrentSession}
-              title="Bersihkan sesi chat saat ini"
+              className="h-9 gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-muted-foreground hover:text-foreground md:hidden"
+              onClick={handleNewSession}
             >
-              <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-              <span className="hidden sm:inline">Reset</span>
+              <Plus className="h-4 w-4" />
+              Baru
             </Button>
-
+            {hasMessages && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
+                onClick={handleClearCurrentSession}
+                title="Bersihkan percakapan ini"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span className="hidden sm:inline">Bersihkan</span>
+              </Button>
+            )}
             <Button
-              variant={config.apiKey ? "outline" : "default"}
+              variant="ghost"
               size="sm"
-              className={`h-8 text-xs gap-1.5 shadow-2xs ${
-                !config.apiKey
-                  ? "bg-amber-600 hover:bg-amber-700 text-white"
-                  : "border-border hover:bg-muted"
-              }`}
-              onClick={() => {
-                setTempApiKey(config.apiKey);
-                setSettingsOpen(true);
-              }}
+              className="h-9 gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
+              onClick={openSettings}
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {config.apiKey ? "Model AI" : "Atur API Key"}
-              </span>
+              <Settings2 className="h-4 w-4" />
+              <span className="hidden sm:inline">Model AI</span>
             </Button>
           </div>
         </header>
 
-        {/* API Key Status Notice (if not configured) */}
-        {!config.apiKey && (
-          <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
-            <div className="flex items-center gap-2 truncate">
-              <Sparkle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span className="truncate">
-                Kunci API Eksternal belum diatur. Menggunakan <strong>Mesin Analitik Kontekstual Lokal</strong> yang membaca data riil audit distribusi, pelacakan material & GIS lapangan Lombok Tengah.
-              </span>
-            </div>
-            <button
-              onClick={() => {
-                setTempApiKey(config.apiKey);
-                setSettingsOpen(true);
-              }}
-              className="underline font-semibold hover:text-amber-900 dark:hover:text-amber-200 shrink-0 ml-3"
-            >
-              Pasang API Key
-            </button>
-          </div>
-        )}
-
-        {/* Message Feed / Welcome Screen */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-          {activeSession.messages.length === 0 ? (
-            <div className="max-w-3xl mx-auto py-8 space-y-8 animate-in fade-in duration-300">
-              {/* Hero Banner */}
-              <div className="text-center space-y-2">
-                <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
-                  Tiara Assistant
+        {!hasMessages ? (
+          /* ── Layar awal: sapaan + composer di tengah ── */
+          <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 sm:px-6">
+            <div className="my-auto w-full max-w-[720px] py-6 animate-in fade-in slide-in-from-bottom-2 duration-500 sm:pb-12">
+              <div className="mb-7 flex flex-col items-center text-center">
+                <TiaraMark className="h-12 w-12" />
+                <h2 className="mt-4 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-foreground sm:text-[34px]">
+                  {greeting}{firstName ? `, ${firstName}` : ""}
                 </h2>
-                <div className="flex justify-center">
-                  <Badge variant="outline" className="text-xs py-0.5 border-primary/30 text-primary">
-                    Asisten Ahli Audit, Distribusi & Pengawasan Lapangan
-                  </Badge>
-                </div>
-                <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
-                  Pusat intelijen pengawasan ketertelusuran material, audit deviasi geospasial (GIS), verifikasi bukti fisik lapangan, dan kepatuhan SLA distribusi PERUMDAM Tirta Ardhia Rinjani.
+                <p className="mt-2 max-w-md text-[14.5px] leading-relaxed text-muted-foreground">
+                  Tanyakan soal audit pemasangan, deviasi lokasi GIS, surat jalan, atau kepatuhan SLA distribusi.
                 </p>
               </div>
 
-              {/* Starter Prompt Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              {composer}
+
+              <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {STARTER_PROMPTS.map((item, idx) => (
                   <button
                     key={idx}
+                    type="button"
                     onClick={() => {
                       setInputQuery(item.prompt);
+                      composerRef.current?.focus();
                     }}
-                    className="text-left p-3.5 rounded-xl border border-border/80 bg-card hover:bg-muted/40 hover:border-primary/40 transition-all group shadow-2xs flex flex-col justify-between"
+                    className="group flex items-start gap-3 rounded-2xl bg-muted/60 p-3.5 text-left transition-colors hover:bg-muted"
                   >
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <item.icon className="w-3.5 h-3.5 text-primary" />
-                        {item.category}
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-card text-primary shadow-[0_0_0_1px_rgb(16_24_40/0.05),0_1px_2px_rgb(16_24_40/0.06)]">
+                      <item.icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[13.5px] font-semibold text-foreground">{item.title}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-relaxed text-muted-foreground">
+                        {item.prompt}
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                    <p className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
-                      {item.prompt}
-                    </p>
+                    </span>
                   </button>
                 ))}
               </div>
             </div>
-          ) : (
-            <div className="max-w-3xl mx-auto space-y-6">
-              {activeSession.messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex gap-2.5 ${
-                    msg.role === "user" ? "justify-end" : "justify-start"
-                  }`}
-                >
-                  {/* AI Icon */}
-                  {msg.role === "assistant" && (
-                    <div className="w-7 h-7 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0 mt-0.5">
-                      <Bot className="w-3.5 h-3.5 text-foreground" />
+          </div>
+        ) : (
+          <>
+            {/* ── Percakapan ── */}
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6">
+              <div className="mx-auto max-w-[760px] space-y-7 pb-8 pt-4">
+                {activeSession.messages.map((msg) =>
+                  msg.role === "user" ? (
+                    <div key={msg.id} className="flex justify-end">
+                      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-[22px] rounded-br-lg bg-muted px-4 py-2.5 text-[15px] leading-7 text-foreground sm:max-w-[75%]">
+                        {msg.content}
+                      </div>
                     </div>
-                  )}
+                  ) : (
+                    <div key={msg.id} className="group/msg flex gap-3.5">
+                      <TiaraMark className="mt-0.5 h-7 w-7 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <MessageContent content={msg.content} />
 
-                  {/* Message Bubble */}
-                  <div
-                    className={`max-w-[80%] rounded-xl px-3.5 py-3 space-y-2 ${
-                      msg.role === "user"
-                        ? "bg-foreground text-background"
-                        : "bg-muted/50 border border-border text-foreground"
-                    }`}
-                  >
-                    {/* Timestamp */}
-                    <div className="flex items-center justify-between text-[10px] opacity-50 gap-3">
-                      <span className="font-medium">
-                        {msg.role === "user" ? "Anda" : "Tiara Assistant"}
-                      </span>
-                      <span>{msg.timestamp}</span>
-                    </div>
+                        {msg.actionLinks && msg.actionLinks.length > 0 && (
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            {msg.actionLinks.map((act, aIdx) => (
+                              <button
+                                key={aIdx}
+                                type="button"
+                                onClick={() => navigate(act.href)}
+                                className="flex h-8 items-center gap-1.5 rounded-full bg-primary/[0.08] px-3 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/[0.14]"
+                              >
+                                {act.icon === "map" ? (
+                                  <MapPin className="h-3.5 w-3.5" />
+                                ) : act.icon === "box" ? (
+                                  <Package className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                )}
+                                {act.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
-                    {/* Content */}
-                    <div className="text-[13px] leading-relaxed space-y-2 break-words">
-                      {msg.content.split("\n\n").map((para, pIdx) => {
-                        // Table
-                        if (para.includes("|") && para.includes("---")) {
-                          const lines = para.trim().split("\n");
-                          const header = lines[0]?.split("|").filter(Boolean);
-                          const rows = lines.slice(2).map((r) =>
-                            r.split("|").filter(Boolean)
-                          );
-                          return (
-                            <div
-                              key={pIdx}
-                              className="overflow-x-auto my-2 rounded-md border border-border"
-                            >
-                              <table className="w-full text-[11px] text-left">
-                                <thead className="bg-muted/60 font-medium border-b border-border">
-                                  <tr>
-                                    {header?.map((h, hIdx) => (
-                                      <th key={hIdx} className="p-2 whitespace-nowrap">
-                                        {renderFormattedText(h.trim())}
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {rows.map((row, rIdx) => (
-                                    <tr
-                                      key={rIdx}
-                                      className="border-b border-border/50"
-                                    >
-                                      {row.map((col, cIdx) => (
-                                        <td key={cIdx} className="p-2">
-                                          {renderFormattedText(col.trim())}
-                                        </td>
-                                      ))}
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          );
-                        }
-
-                        // Blockquote
-                        if (para.startsWith(">")) {
-                          return (
-                            <div
-                              key={pIdx}
-                              className="border-l-2 border-muted-foreground/40 pl-3 py-1 text-[12px] my-1.5 text-muted-foreground italic"
-                            >
-                              {renderFormattedText(para.replace(/^>\s*/, ""))}
-                            </div>
-                          );
-                        }
-
-                        // Header
-                        if (para.startsWith("### ")) {
-                          return (
-                            <p
-                              key={pIdx}
-                              className="text-sm font-semibold mt-2 mb-0.5"
-                            >
-                              {renderFormattedText(para.replace("### ", ""))}
-                            </p>
-                          );
-                        }
-
-                        // Default paragraph
-                        return (
-                          <p key={pIdx} className="m-0 leading-relaxed">
-                            {renderFormattedText(para)}
-                          </p>
-                        );
-                      })}
-                    </div>
-
-                    {/* Action Links */}
-                    {msg.actionLinks && msg.actionLinks.length > 0 && (
-                      <div className="pt-2 border-t border-border/40 flex flex-wrap gap-1.5">
-                        {msg.actionLinks.map((act, aIdx) => (
-                          <Button
-                            key={aIdx}
-                            variant="outline"
-                            size="sm"
-                            className="h-6 text-[10px] gap-1 px-2 font-medium"
-                            onClick={() => navigate(act.href)}
+                        <div className="mt-2.5 flex items-center gap-1 text-muted-foreground">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(msg.content, msg.id)}
+                            className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium transition-colors hover:bg-accent hover:text-foreground"
+                            aria-label="Salin jawaban"
                           >
-                            {act.icon === "map" ? (
-                              <MapPin className="w-3 h-3" />
-                            ) : act.icon === "box" ? (
-                              <Package className="w-3 h-3" />
+                            {copiedId === msg.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" /> Disalin
+                              </>
                             ) : (
-                              <ShieldCheck className="w-3 h-3" />
+                              <>
+                                <Copy className="h-3.5 w-3.5" /> Salin
+                              </>
                             )}
-                            {act.label}
-                          </Button>
-                        ))}
+                          </button>
+                          <span className="text-[11.5px] text-muted-foreground/70">{msg.timestamp}</span>
+                        </div>
                       </div>
-                    )}
+                    </div>
+                  )
+                )}
 
-                    {/* Copy */}
-                    {msg.role === "assistant" && (
-                      <div className="flex justify-end pt-0.5">
-                        <button
-                          onClick={() => handleCopyText(msg.content, msg.id)}
-                          className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity"
-                        >
-                          {copiedId === msg.id ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-500" /> Disalin
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" /> Salin
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    )}
+                {isGenerating && (
+                  <div className="flex items-center gap-3.5 animate-in fade-in">
+                    <TiaraMark className="h-7 w-7 shrink-0" />
+                    <div className="flex items-center gap-1.5" role="status" aria-label="Tiara sedang menulis">
+                      <span className="tiara-dot" />
+                      <span className="tiara-dot" style={{ animationDelay: "0.16s" }} />
+                      <span className="tiara-dot" style={{ animationDelay: "0.32s" }} />
+                    </div>
                   </div>
-                </div>
-              ))}
+                )}
 
-              {/* Generating Animation */}
-              {isGenerating && (
-                <div className="flex gap-2.5 justify-start animate-in fade-in">
-                  <div className="w-7 h-7 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-                    <Bot className="w-3.5 h-3.5 text-foreground animate-pulse" />
-                  </div>
-                  <div className="bg-muted/50 border border-border rounded-xl px-3.5 py-2.5 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="inline-flex h-1.5 w-1.5 rounded-full bg-foreground/40 animate-pulse"></span>
-                    <span>Memproses...</span>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-          )}
-        </div>
-
-        {/* ── Bottom Input Bar ── */}
-        <div className="p-3 sm:p-4 bg-card/90 border-t border-border backdrop-blur-md shrink-0">
-          <form
-            onSubmit={handleSubmit}
-            className="max-w-3xl mx-auto rounded-2xl border border-border/90 bg-background shadow-md focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/10 transition-all p-2.5 space-y-2"
-          >
-            <Textarea
-              value={inputQuery}
-              onChange={(e) => setInputQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit();
-                }
-              }}
-              placeholder="Tanyakan apa saja kepada TIARA AI terkait stok pipa, GIS, deviasi lapangan, surat jalan..."
-              className="w-full min-h-[50px] max-h-[160px] p-1.5 text-xs border-0 focus-visible:ring-0 resize-none bg-transparent"
-              rows={2}
-            />
-
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50 text-[11px]">
-              <div />
-
-              {/* Action buttons */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-muted-foreground hidden sm:inline mr-1">
-                  Enter kirim • Shift+Enter baris baru
-                </span>
-                <Button
-                  type="submit"
-                  disabled={!inputQuery.trim() || isGenerating}
-                  size="sm"
-                  className="h-8 px-3 text-xs gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Kirim</span>
-                </Button>
+                <div ref={messagesEndRef} />
               </div>
             </div>
-          </form>
-        </div>
+
+            {/* ── Composer ── */}
+            <div className="shrink-0 px-4 pb-3 sm:px-6">
+              <div className="mx-auto max-w-[760px]">
+                {composer}
+                <p className="mt-2 text-center text-[11.5px] text-muted-foreground/80">
+                  Tiara bisa keliru. Periksa kembali data penting sebelum dipakai untuk keputusan.
+                </p>
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
       {/* ── Settings Dialog: API Key & Model Configuration ── */}

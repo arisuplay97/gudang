@@ -129,10 +129,10 @@ export default function PengaturanPage() {
       return;
     }
 
-    if (passwordForm.newPassword.length < 6) {
+    if (passwordForm.newPassword.length < 8) {
       toast({
         title: "Password Terlalu Pendek",
-        description: "Password baru minimal harus 6 karakter.",
+        description: "Password baru minimal 8 karakter, berisi huruf dan angka.",
         variant: "destructive",
       });
       return;
@@ -237,11 +237,11 @@ export default function PengaturanPage() {
       {/* Modern 2-Tab Navigation */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="grid grid-cols-2 max-w-md h-10 bg-muted/60 p-1 rounded-xl">
-          <TabsTrigger value="profil" className="text-xs font-semibold gap-2 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-xs">
+          <TabsTrigger value="profil" className="text-xs font-semibold gap-2 rounded-lg">
             <User className="w-4 h-4" />
             Profil & Keamanan
           </TabsTrigger>
-          <TabsTrigger value="instansi" className="text-xs font-semibold gap-2 rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-xs">
+          <TabsTrigger value="instansi" className="text-xs font-semibold gap-2 rounded-lg">
             <Building2 className="w-4 h-4" />
             Instansi & Penandatangan
           </TabsTrigger>
@@ -369,7 +369,7 @@ export default function PengaturanPage() {
                       type="password"
                       value={passwordForm.newPassword}
                       onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Minimal 8 karakter, huruf dan angka"
                       className="h-9 text-xs"
                     />
                   </div>
@@ -424,7 +424,7 @@ export default function PengaturanPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-4 md:p-6 bg-white dark:bg-card">
-                <div className="flex items-center gap-4 p-4 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50/50 dark:bg-zinc-900/40">
+                <div className="flex items-center gap-4 p-4 border border-border rounded-xl bg-zinc-50/50 dark:bg-zinc-900/40">
                   <div className="w-14 h-14 rounded-xl bg-white p-1 border shadow-xs flex items-center justify-center shrink-0">
                     <img src="/logo-perumdam.png" alt="Logo" className="w-full h-full object-contain" />
                   </div>
