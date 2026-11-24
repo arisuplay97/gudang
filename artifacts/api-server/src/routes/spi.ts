@@ -20,9 +20,16 @@ import {
     branchStocksTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../lib/auth";
+import { safeEqual } from "../lib/security";
 import { recordBranchStockMovement } from "./branch-stocks";
 
 const router: IRouter = Router();
+
+// Token feed QGIS hanya bisa dilihat ADMIN/SPI; nilainya berasal dari env server, bukan dari kode.
+router.get("/gis/feed-token", requireAuth, requireRole("SPI", "ADMIN"), (_req, res): void => {
+    const token = process.env.GIS_FEED_TOKEN;
+    res.json({ configured: Boolean(token && token.length >= 16), token: token && token.length >= 16 ? token : null });
+});
 
 // ─── SPI DASHBOARD DATA (Section 32) ───
 router.get("/spi/dashboard", requireAuth, requireRole("SPI", "ADMIN"), async (req, res): Promise<void> => {
@@ -394,14 +401,20 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
 
 // ─── GIS ENDPOINT — VERIFIED EVIDENCE ONLY (Section 16, 36) ───
 router.get("/gis/material-locations", async (req, res, next): Promise<void> => {
-    // Allow interactive session OR direct QGIS desktop client token
-    const isQgisAccess =
-        req.query.token === "sigaplek-qgis" ||
-        Boolean(req.query.apiKey) ||
-        Boolean(req.headers["x-gis-token"]);
+    // Akses: sesi login (SPI/ADMIN), atau klien QGIS desktop dengan token rahasia dari env GIS_FEED_TOKEN.
+    const feedToken = process.env.GIS_FEED_TOKEN;
+    const suppliedToken = String(req.headers["x-gis-token"] ?? req.query.token ?? "");
+    const isQgisAccess = Boolean(feedToken && feedToken.length >= 16 && suppliedToken && safeEqual(suppliedToken, feedToken));
 
-    if (!req.session?.userId && !isQgisAccess) {
-        return requireAuth(req, res, next);
+    if (!isQgisAccess) {
+        if (!req.session?.userId) {
+            res.status(401).json({ error: "Unauthorized" });
+            return;
+        }
+        if (!["SPI", "ADMIN"].includes(String(req.session.userRole ?? "").toUpperCase())) {
+            res.status(403).json({ error: "Forbidden" });
+            return;
+        }
     }
 
     // Only return verified evidence locations (Section 16)

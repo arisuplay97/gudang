@@ -90,7 +90,8 @@ router.get("/dashboard/summary", requireAuth, async (_req, res): Promise<void> =
       needsAttentionCount,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || "Gagal memuat ringkasan dashboard" });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Gagal memuat ringkasan dashboard" });
   }
 });
 
@@ -214,7 +215,8 @@ router.get("/dashboard/stock-movement", requireAuth, async (req, res): Promise<v
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Terjadi kesalahan pada server." });
   }
 });
 
@@ -333,7 +335,8 @@ router.get("/dashboard/branch-installation-ranking", requireAuth, async (_req, r
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Terjadi kesalahan pada server." });
   }
 });
 

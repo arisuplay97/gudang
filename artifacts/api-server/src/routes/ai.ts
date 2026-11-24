@@ -1,7 +1,10 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
 import crypto from "crypto";
+import net from "net";
+import dns from "dns/promises";
 import { requireAuth, requireRole } from "../lib/auth";
+import { rateLimit } from "../lib/security";
 import { pool } from "@workspace/db";
 
 const router: IRouter = Router();
@@ -10,7 +13,10 @@ const router: IRouter = Router();
 const ENCRYPTION_SECRET =
   process.env.ENCRYPTION_KEY ||
   process.env.SESSION_SECRET ||
-  "si-gaplek-ai-secret-salt-2026-key";
+  (process.env.NODE_ENV === "production" ? "" : "dev-only-ai-encryption-secret");
+if (!ENCRYPTION_SECRET) {
+  console.error("ENCRYPTION_KEY / SESSION_SECRET belum disetel: kunci API AI tidak dapat disimpan.");
+}
 const ENCRYPTION_KEY = crypto.createHash("sha256").update(ENCRYPTION_SECRET).digest();
 
 /**
@@ -19,6 +25,7 @@ const ENCRYPTION_KEY = crypto.createHash("sha256").update(ENCRYPTION_SECRET).dig
  */
 export function encryptSecret(plainText: string): string {
   if (!plainText || typeof plainText !== "string") return "";
+  if (!ENCRYPTION_SECRET) throw new Error("ENCRYPTION_KEY belum disetel di server");
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
   let encrypted = cipher.update(plainText, "utf8", "hex");
@@ -33,6 +40,7 @@ export function encryptSecret(plainText: string): string {
  */
 export function decryptSecret(cipherText: string): string {
   if (!cipherText || typeof cipherText !== "string") return "";
+  if (!ENCRYPTION_SECRET) return "";
   if (!cipherText.startsWith("enc:v1:")) {
     // Legacy plain text fallback
     return cipherText;
@@ -71,6 +79,70 @@ async function ensureSettingsTable() {
 }
 ensureSettingsTable();
 
+function maskKey(key: string): string {
+  return key.length > 8 ? `${key.slice(0, 4)}••••••••${key.slice(-4)}` : "••••••••";
+}
+
+function isPrivateAddress(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return (
+      a === 0 || a === 10 || a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+  const v6 = ip.toLowerCase();
+  if (v6.startsWith("::ffff:")) return isPrivateAddress(v6.slice(7));
+  return v6 === "::" || v6 === "::1" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe8") || v6.startsWith("fe9") || v6.startsWith("fea") || v6.startsWith("feb");
+}
+
+/**
+ * Validasi tujuan request keluar (anti SSRF). Host yang dikonfigurasi ADMIN dipercaya
+ * (mis. Ollama lokal); host lain wajib HTTPS dan tidak boleh mengarah ke jaringan internal.
+ */
+async function assertSafeUpstream(rawUrl: string, trustedOrigin?: string): Promise<URL> {
+  let url: URL;
+  try {
+    url = new URL(String(rawUrl));
+  } catch {
+    throw new UpstreamError(400, "URL endpoint AI tidak valid.");
+  }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new UpstreamError(400, "URL endpoint AI tidak valid.");
+  }
+  if (trustedOrigin && url.origin === trustedOrigin) return url;
+  if (url.protocol !== "https:") throw new UpstreamError(400, "Endpoint AI harus memakai HTTPS.");
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
+  if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
+    throw new UpstreamError(400, "Endpoint AI tidak diizinkan.");
+  }
+  return url;
+}
+
+class UpstreamError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+const UPSTREAM_TIMEOUT_MS = 60_000;
+const aiLimiter = rateLimit({ name: "ai", max: 30, windowSec: 60, by: (req) => String(req.session.userId) });
+
 function resolveEndpoint(baseUrl?: string, provider?: string): string {
   if (provider === "gemini") return "";
   if (provider === "claude" && !baseUrl?.trim()) return "https://api.anthropic.com/v1/messages";
@@ -108,28 +180,14 @@ router.get(["/ai/config", "/api/ai/config"], requireAuth, async (req, res): Prom
     }
 
     const isAdmin = (req.session.userRole || "").toUpperCase() === "ADMIN";
-    const config = { ...rawConfig };
-
-    // Decrypt the stored API key in memory
-    const plainApiKey = decryptSecret(config.apiKey);
-
-    if (isAdmin) {
-      // Admin gets the plain decrypted API key to view/edit in the settings modal
-      config.apiKey = plainApiKey;
-      config.hasApiKey = !!plainApiKey;
-    } else {
-      // Non-admin receives strictly masked API key for security
-      if (plainApiKey) {
-        config.apiKey =
-          plainApiKey.length > 8
-            ? `${plainApiKey.slice(0, 4)}••••••••${plainApiKey.slice(-4)}`
-            : "••••••••";
-        config.hasApiKey = true;
-      } else {
-        config.apiKey = "";
-        config.hasApiKey = false;
-      }
-    }
+    const plainApiKey = decryptSecret(rawConfig.apiKey);
+    // Kunci API tidak pernah dikirim utuh ke browser, termasuk untuk ADMIN.
+    const config = {
+      ...rawConfig,
+      apiKey: plainApiKey ? maskKey(plainApiKey) : "",
+      hasApiKey: Boolean(plainApiKey),
+      customBaseUrl: isAdmin ? rawConfig.customBaseUrl : "",
+    };
 
     res.json({
       config,
@@ -154,6 +212,13 @@ router.post(["/ai/config", "/api/ai/config"], requireAuth, requireRole("ADMIN"),
     if (!provider || !model) {
       res.status(400).json({ error: "Provider dan Model wajib diisi." });
       return;
+    }
+    if (customBaseUrl && String(customBaseUrl).trim()) {
+      const parsedBase = originOf(String(customBaseUrl).trim());
+      if (!parsedBase || !/^https?:/.test(parsedBase)) {
+        res.status(400).json({ error: "Base URL harus berupa alamat http(s) yang valid." });
+        return;
+      }
     }
 
     // Check existing config to preserve key if masked or unchanged
@@ -196,7 +261,7 @@ router.post(["/ai/config", "/api/ai/config"], requireAuth, requireRole("ADMIN"),
       message: "Konfigurasi AI berhasil disimpan di database server dan terenkripsi AES-256-GCM.",
       config: {
         ...newConfig,
-        apiKey: apiKey?.trim() || "",
+        apiKey: finalEncryptedKey ? maskKey(decryptSecret(finalEncryptedKey)) : "",
         hasApiKey: !!finalEncryptedKey,
       },
     });
@@ -211,11 +276,15 @@ router.post(["/ai/config", "/api/ai/config"], requireAuth, requireRole("ADMIN"),
  * Server-side AI completion using centrally configured, encrypted AI key.
  * Available to authenticated users without requiring client to hold raw API keys.
  */
-router.post(["/ai/chat", "/api/ai/chat"], requireAuth, async (req, res): Promise<void> => {
+router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, res): Promise<void> => {
   try {
     const { prompt, context, system } = req.body;
-    if (!prompt) {
+    if (!prompt || typeof prompt !== "string") {
       res.status(400).json({ error: "Prompt pengguna wajib diisi." });
+      return;
+    }
+    if (prompt.length > 8_000 || String(context ?? "").length > 60_000 || String(system ?? "").length > 8_000) {
+      res.status(413).json({ error: "Pesan terlalu panjang." });
       return;
     }
 
@@ -315,9 +384,13 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, async (req, res): Promise
       headers["Authorization"] = `Bearer ${apiKey}`;
     }
 
+    // Endpoint ini disetel ADMIN, jadi origin-nya dipercaya; redirect ditolak agar kunci API tidak ikut terbawa.
+    await assertSafeUpstream(endpoint, originOf(endpoint));
     const response = await fetch(endpoint, {
       method: "POST",
       headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       body: JSON.stringify({
         model,
         messages: [
@@ -340,63 +413,80 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, async (req, res): Promise
     const content = data?.choices?.[0]?.message?.content || "Tidak ada respon teks dari model.";
     res.json({ content, actionLinks, isLocalEngine: false });
   } catch (err: any) {
-    console.error("AI Completion Error:", err);
-    res.status(500).json({ error: err?.message || "Gagal menghasilkan jawaban dari model AI." });
+    if (err instanceof UpstreamError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error("AI Completion Error:", err?.message || err);
+    res.status(502).json({ error: "Gagal menghasilkan jawaban dari model AI. Periksa konfigurasi AI di server." });
   }
 });
 
 /**
  * POST /ai/proxy-chat & /api/ai/proxy-chat (legacy/custom direct messages proxy)
  */
-router.post(["/ai/proxy-chat", "/api/ai/proxy-chat"], requireAuth, async (req, res): Promise<void> => {
+router.post(["/ai/proxy-chat", "/api/ai/proxy-chat"], requireAuth, aiLimiter, async (req, res): Promise<void> => {
   try {
-    let { endpoint, apiKey, model, messages, temperature } = req.body;
-    if (!endpoint || !model || !messages) {
+    const { endpoint, model, messages, temperature } = req.body;
+    let { apiKey } = req.body;
+    if (!endpoint || !model || !Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: "Parameter wajib tidak lengkap (endpoint, model, messages)" });
       return;
     }
+    if (messages.length > 50 || JSON.stringify(messages).length > 100_000 || String(model).length > 200) {
+      res.status(413).json({ error: "Pesan terlalu panjang." });
+      return;
+    }
 
-    // If apiKey not sent or masked, decrypt from server config
-    if (!apiKey || apiKey.includes("••••")) {
-      const configRes = await pool.query("SELECT value FROM system_settings WHERE key = 'ai_config'");
-      const config = configRes.rows[0]?.value;
-      if (config?.apiKey) {
-        apiKey = decryptSecret(config.apiKey);
-      }
+    const configRes = await pool.query("SELECT value FROM system_settings WHERE key = 'ai_config'");
+    const config = configRes.rows[0]?.value;
+    const configuredOrigin = config ? originOf(resolveEndpoint(config.customBaseUrl, config.provider)) : undefined;
+
+    const target = await assertSafeUpstream(endpoint, configuredOrigin);
+
+    // Kunci API milik server hanya dikirim ke endpoint yang disetel ADMIN, tidak ke URL kiriman klien.
+    const clientKey = typeof apiKey === "string" && apiKey.trim() && !apiKey.includes("••••") ? apiKey.trim() : "";
+    apiKey = clientKey;
+    if (!clientKey && config?.apiKey && configuredOrigin && target.origin === configuredOrigin) {
+      apiKey = decryptSecret(config.apiKey);
     }
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    if (apiKey && typeof apiKey === "string" && apiKey.trim().length > 0) {
-      headers["Authorization"] = `Bearer ${apiKey.trim()}`;
+    if (apiKey) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
     }
 
-    const upstreamRes = await fetch(endpoint, {
+    const upstreamRes = await fetch(target, {
       method: "POST",
       headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       body: JSON.stringify({
-        model,
-        messages,
-        temperature: temperature ?? 0.3,
+        model: String(model),
+        messages: messages.map((m: any) => ({ role: String(m?.role ?? "user"), content: String(m?.content ?? "") })),
+        temperature: typeof temperature === "number" ? temperature : 0.3,
       }),
     });
 
     const data = await upstreamRes.json().catch(() => ({}));
     if (!upstreamRes.ok) {
-      const errMsg =
-        data?.error?.message ||
-        data?.error ||
-        data?.message ||
-        `Upstream gateway error (HTTP ${upstreamRes.status})`;
-      res.status(upstreamRes.status).json({ error: errMsg });
+      const upstreamMessage = data?.error?.message || data?.message;
+      res.status(502).json({
+        error: typeof upstreamMessage === "string" ? upstreamMessage.slice(0, 300) : `Penyedia AI menolak permintaan (HTTP ${upstreamRes.status})`,
+      });
       return;
     }
 
-    res.json(data);
+    res.json({ choices: [{ message: { content: data?.choices?.[0]?.message?.content ?? "" } }] });
   } catch (err: any) {
-    console.error("AI Proxy Error:", err);
-    res.status(500).json({ error: err?.message || "Gagal menghubungi endpoint AI dari server." });
+    if (err instanceof UpstreamError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error("AI Proxy Error:", err?.message || err);
+    res.status(502).json({ error: "Gagal menghubungi endpoint AI dari server." });
   }
 });
 

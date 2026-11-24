@@ -7,6 +7,7 @@ import connectPgSimple from "connect-pg-simple";
 import router from "./routes/index";
 import { logger } from "./lib/logger";
 import { pool } from "@workspace/db";
+import { corsOptionsDelegate, csrfOriginGuard, resolveSessionSecret, securityHeaders } from "./lib/security";
 
 const PgSession = connectPgSimple(session);
 
@@ -48,10 +49,23 @@ pool.query(`
   );
   CREATE INDEX IF NOT EXISTS idx_bsm_branch_item ON branch_stock_movements(branch_id, item_id);
   CREATE INDEX IF NOT EXISTS idx_bsm_date ON branch_stock_movements(movement_date);
+  CREATE TABLE IF NOT EXISTS "session" (
+    "sid" varchar NOT NULL COLLATE "default" PRIMARY KEY,
+    "sess" json NOT NULL,
+    "expire" timestamp(6) NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
+  CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    hits INTEGER NOT NULL DEFAULT 0,
+    reset_at TIMESTAMP WITH TIME ZONE NOT NULL
+  );
 `).catch(err => console.error("Auto migration warning:", err?.message || err));
 
 const app = express() as any;
 app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(securityHeaders);
 
 app.use(
   pinoHttp({
@@ -73,17 +87,18 @@ app.use(
   }),
 );
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors(corsOptionsDelegate));
+app.use(csrfOriginGuard);
 app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 app.use(
   session({
-    store: new PgSession({
-      pool,
-      createTableIfMissing: true,
-    }),
-    secret: process.env.SESSION_SECRET ?? "si-gaplek-secret",
+    // Tabel "session" dibuat oleh migrasi di atas; createTableIfMissing gagal di hasil bundle
+    // karena connect-pg-simple mencari table.sql di samping file bundle.
+    store: new PgSession({ pool, tableName: "session" }),
+    name: "sigaplek.sid",
+    secret: resolveSessionSecret(),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -97,12 +112,20 @@ app.use(
 
 app.use("/api", router);
 
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  logger.error(err);
-  const errorMessage = err.message || "Internal Server Error";
-  res.status(err.status || 500).json({ 
-    error: errorMessage + (err.code ? ` (Kode PG: ${err.code})` : ""),
-  });
+app.use("/api", (_req: express.Request, res: express.Response) => {
+  res.status(404).json({ error: "Endpoint tidak ditemukan" });
+});
+
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = Number(err?.status || err?.statusCode) || 500;
+  if (status >= 500) {
+    // Detail error (pesan driver, kode PG, stack) hanya dicatat di log server.
+    logger.error({ err, path: req.path }, "Unhandled error");
+    res.status(500).json({ error: "Terjadi kesalahan pada server. Silakan coba lagi." });
+    return;
+  }
+  const message = err?.type === "entity.too.large" ? "Ukuran data terlalu besar" : status === 400 ? "Format permintaan tidak valid" : "Permintaan ditolak";
+  res.status(status).json({ error: message });
 });
 
 export default app;

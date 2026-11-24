@@ -165,6 +165,10 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
             .where(isNumeric ? eq(materialTrackingTable.id, parseInt(trackingUuid, 10)) : eq(materialTrackingTable.uuid, trackingUuid));
 
         if (!tracking) { res.status(404).json({ error: "Tracking tidak ditemukan" }); return; }
+        if (req.session.userRole === "CABANG" && tracking.branchId !== req.session.branchId) {
+            res.status(403).json({ error: "Material ini bukan milik cabang Anda" });
+            return;
+        }
 
         // Get transaction item details safely
         let txItem = null;
@@ -338,7 +342,7 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
         });
     } catch (err: any) {
         console.error("Error fetching tracking detail:", err);
-        res.status(500).json({ error: err.message || "Gagal memuat detail pelacakan" });
+        res.status(500).json({ error: "Gagal memuat detail pelacakan" });
     }
 });
 
@@ -347,6 +351,10 @@ router.get("/tracking/:uuid/events", requireAuth, async (req, res): Promise<void
     const [tracking] = await db.select().from(materialTrackingTable)
         .where(eq(materialTrackingTable.uuid, req.params.uuid));
     if (!tracking) { res.status(404).json({ error: "Tracking tidak ditemukan" }); return; }
+    if (req.session.userRole === "CABANG" && tracking.branchId !== req.session.branchId) {
+        res.status(403).json({ error: "Material ini bukan milik cabang Anda" });
+        return;
+    }
 
     const events = await db
         .select({

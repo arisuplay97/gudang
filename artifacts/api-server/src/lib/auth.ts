@@ -11,8 +11,29 @@ declare module "express-session" {
   }
 }
 
+export const BCRYPT_COST = 12;
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 72; // batas efektif bcrypt
+
 export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10);
+  return bcrypt.hash(password, BCRYPT_COST);
+}
+
+export function needsRehash(hash: string): boolean {
+  try {
+    return bcrypt.getRounds(hash) < BCRYPT_COST;
+  } catch {
+    return true;
+  }
+}
+
+/** Mengembalikan pesan error bila password tidak memenuhi kebijakan, atau null bila valid. */
+export function validatePassword(password: unknown): string | null {
+  if (typeof password !== "string") return "Password wajib diisi.";
+  if (password.length < PASSWORD_MIN_LENGTH) return `Password minimal ${PASSWORD_MIN_LENGTH} karakter.`;
+  if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_LENGTH) return `Password maksimal ${PASSWORD_MAX_LENGTH} karakter.`;
+  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return "Password harus mengandung huruf dan angka.";
+  return null;
 }
 
 export async function comparePassword(password: string, hash: string): Promise<boolean> {

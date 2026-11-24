@@ -2,7 +2,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, gte, lte, ilike, sql, desc, asc } from "drizzle-orm";
 import { db, stockInTable, stockInItemsTable, itemsTable, suppliersTable, usersTable, locationsTable, warehousesTable, auditLogsTable } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 import { StockService } from "../lib/stock-service";
 
@@ -70,7 +70,7 @@ router.get("/stock-in", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── CREATE ───
-router.post("/stock-in", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-in", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const supplierId = req.body.supplierId ? parseInt(req.body.supplierId) : null;
   const warehouseId = req.body.warehouseId ? parseInt(req.body.warehouseId) : null;
   const notes = req.body.notes ?? null;
@@ -187,7 +187,7 @@ router.get("/stock-in/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── FINALIZE (changes stock) ───
-router.post("/stock-in/:id/finalize", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-in/:id/finalize", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
@@ -227,7 +227,7 @@ router.post("/stock-in/:id/finalize", requireAuth, async (req, res): Promise<voi
 });
 
 // ─── VOID (reverse stock) ───
-router.post("/stock-in/:id/void", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-in/:id/void", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 

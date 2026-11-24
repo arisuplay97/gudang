@@ -2,7 +2,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, gte, lte, ilike, sql, desc } from "drizzle-orm";
 import { db, toolLoansTable, toolLoanItemsTable, itemsTable, departmentsTable, warehousesTable, usersTable, auditLogsTable } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 import { StockService } from "../lib/stock-service";
 
@@ -69,7 +69,7 @@ router.get("/tool-loans", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── CREATE ───
-router.post("/tool-loans", requireAuth, async (req, res): Promise<void> => {
+router.post("/tool-loans", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
     const { borrowerName, departmentId, warehouseId, loanDate, expectedReturnDate, notes, items } = req.body;
 
     if (!borrowerName) { res.status(400).json({ error: "Nama peminjam wajib diisi" }); return; }
@@ -186,7 +186,7 @@ router.get("/tool-loans/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── RETURN ITEMS ───
-router.post("/tool-loans/:id/return", requireAuth, async (req, res): Promise<void> => {
+router.post("/tool-loans/:id/return", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 

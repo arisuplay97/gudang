@@ -12,7 +12,8 @@ import {
   usersTable,
   auditLogsTable,
 } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
+import { rateLimit } from "../lib/security";
 
 const router: IRouter = Router();
 
@@ -125,15 +126,20 @@ router.get("/branch-stocks", requireAuth, async (req, res): Promise<void> => {
 
     res.json({ data: enrichedRows });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || "Gagal mengambil data stok cabang" });
+    req.log?.error({ err: error }, "Request gagal");
+    res.status(500).json({ error: "Gagal mengambil data stok cabang" });
   }
 });
 
 // GET /branch-stocks/quick-scan — Cek cepat via scan QR Label Rak / Bin Card
-router.get("/branch-stocks/quick-scan", async (req, res): Promise<void> => {
+// Halaman scan QR label rak memang publik, jadi dibatasi per IP dan tanpa login hanya
+// mengembalikan identitas material + posisi stok (tanpa analitik dan riwayat mutasi).
+router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30, windowSec: 60 }), async (req, res): Promise<void> => {
   try {
-    const code = req.query.code ? String(req.query.code).trim() : "";
-    const branchId = req.query.branchId ? parseInt(req.query.branchId as string) : null;
+    const code = req.query.code ? String(req.query.code).trim().slice(0, 100) : "";
+    const parsedBranchId = req.query.branchId ? parseInt(req.query.branchId as string) : NaN;
+    const branchId = Number.isInteger(parsedBranchId) ? parsedBranchId : null;
+    const isLoggedIn = Boolean(req.session?.userId);
 
     if (!code) {
       res.status(400).json({ error: "Kode material diperlukan" });
@@ -185,7 +191,7 @@ router.get("/branch-stocks/quick-scan", async (req, res): Promise<void> => {
     let runoutDays: number | null = null;
     let recentMovements: any[] = [];
 
-    if (currentStock) {
+    if (currentStock && isLoggedIn) {
       const [u30] = await db
         .select({
           total: sql<number>`COALESCE(SUM(${branchStockMovementsTable.quantity})::int, 0)`,
@@ -236,7 +242,8 @@ router.get("/branch-stocks/quick-scan", async (req, res): Promise<void> => {
       recentMovements,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || "Gagal memindai data material" });
+    req.log?.error({ err: error }, "Request gagal");
+    res.status(500).json({ error: "Gagal memindai data material" });
   }
 });
 
@@ -298,12 +305,13 @@ router.get("/branch-stocks/summary", requireAuth, async (req, res): Promise<void
       branchSummaries,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || "Gagal mengambil ringkasan stok cabang" });
+    req.log?.error({ err: error }, "Request gagal");
+    res.status(500).json({ error: "Gagal mengambil ringkasan stok cabang" });
   }
 });
 
 // PATCH /branch-stocks/:id/threshold — Update ambang batas minimum/safety stock per barang cabang
-router.patch("/branch-stocks/:id/threshold", requireAuth, async (req, res): Promise<void> => {
+router.patch("/branch-stocks/:id/threshold", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), async (req, res): Promise<void> => {
   try {
     const stockId = parseInt(req.params.id);
     const { minimumStock, maximumStock } = req.body;
@@ -334,7 +342,7 @@ router.patch("/branch-stocks/:id/threshold", requireAuth, async (req, res): Prom
     }
 
     // Role check: Cabang hanya boleh ubah cabangnya sendiri, Admin/Gudang bebas
-    if (req.session.userRole === "CABANG" && req.session.branchId && req.session.branchId !== current.branchId) {
+    if (req.session.userRole === "CABANG" && req.session.branchId !== current.branchId) {
       res.status(403).json({ error: "Anda tidak berhak mengubah ambang batas stok cabang lain" });
       return;
     }
@@ -367,7 +375,8 @@ router.patch("/branch-stocks/:id/threshold", requireAuth, async (req, res): Prom
       data: updated,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || "Gagal memperbarui batas minimum stok cabang" });
+    req.log?.error({ err: error }, "Request gagal");
+    res.status(500).json({ error: "Gagal memperbarui batas minimum stok cabang" });
   }
 });
 
@@ -463,7 +472,8 @@ router.get("/branch-stocks/:branchId/:itemId/ledger", requireAuth, async (req, r
       movements,
     });
   } catch (error: any) {
-    res.status(500).json({ error: error.message || "Gagal mengambil data kartu stok cabang" });
+    req.log?.error({ err: error }, "Request gagal");
+    res.status(500).json({ error: "Gagal mengambil data kartu stok cabang" });
   }
 });
 

@@ -20,7 +20,7 @@ import {
   branchStocksTable,
 } from "@workspace/db";
 import { GetStockReportQueryParams, GetTransactionReportQueryParams, ListAuditLogsQueryParams } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -254,11 +254,12 @@ router.get("/reports/technicians", requireAuth, async (req, res): Promise<void> 
       })),
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || "Gagal mengambil data laporan teknisi" });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Gagal mengambil data laporan teknisi" });
   }
 });
 
-router.get("/audit-logs", requireAuth, async (req, res): Promise<void> => {
+router.get("/audit-logs", requireAuth, requireRole("ADMIN", "SPI"), async (req, res): Promise<void> => {
   const qp = ListAuditLogsQueryParams.safeParse(req.query);
   const rows = await db
     .select({

@@ -10,7 +10,7 @@ import {
   ListLocationsQueryParams, CreateLocationBody, UpdateLocationBody, UpdateLocationParams, DeleteLocationParams,
   CreateDepartmentBody, UpdateDepartmentBody, UpdateDepartmentParams, DeleteDepartmentParams,
 } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -23,14 +23,14 @@ router.get("/categories", requireAuth, async (_req, res): Promise<void> => {
   })));
 });
 
-router.post("/categories", requireAuth, async (req, res): Promise<void> => {
+router.post("/categories", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateCategoryBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(categoriesTable).values(parsed.data).returning();
   res.status(201).json({ id: row.id, name: row.name, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/categories/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/categories/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateCategoryParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateCategoryBody.safeParse(req.body);
@@ -40,7 +40,7 @@ router.patch("/categories/:id", requireAuth, async (req, res): Promise<void> => 
   res.json({ id: row.id, name: row.name, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/categories/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/categories/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteCategoryParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(categoriesTable).where(eq(categoriesTable.id, params.data.id));
@@ -53,14 +53,14 @@ router.get("/units", requireAuth, async (_req, res): Promise<void> => {
   res.json(rows.map(r => ({ id: r.id, name: r.name, abbreviation: r.abbreviation, createdAt: r.createdAt.toISOString() })));
 });
 
-router.post("/units", requireAuth, async (req, res): Promise<void> => {
+router.post("/units", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateUnitBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(unitsTable).values(parsed.data).returning();
   res.status(201).json({ id: row.id, name: row.name, abbreviation: row.abbreviation, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/units/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/units/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateUnitParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateUnitBody.safeParse(req.body);
@@ -70,7 +70,7 @@ router.patch("/units/:id", requireAuth, async (req, res): Promise<void> => {
   res.json({ id: row.id, name: row.name, abbreviation: row.abbreviation, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/units/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/units/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteUnitParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(unitsTable).where(eq(unitsTable.id, params.data.id));
@@ -83,14 +83,14 @@ router.get("/suppliers", requireAuth, async (_req, res): Promise<void> => {
   res.json(rows.map(r => ({ id: r.id, name: r.name, contact: r.contact, phone: r.phone, address: r.address, email: r.email, createdAt: r.createdAt.toISOString() })));
 });
 
-router.post("/suppliers", requireAuth, async (req, res): Promise<void> => {
+router.post("/suppliers", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateSupplierBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(suppliersTable).values(parsed.data).returning();
   res.status(201).json({ id: row.id, name: row.name, contact: row.contact, phone: row.phone, address: row.address, email: row.email, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/suppliers/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/suppliers/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateSupplierParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateSupplierBody.safeParse(req.body);
@@ -100,7 +100,7 @@ router.patch("/suppliers/:id", requireAuth, async (req, res): Promise<void> => {
   res.json({ id: row.id, name: row.name, contact: row.contact, phone: row.phone, address: row.address, email: row.email, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/suppliers/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/suppliers/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteSupplierParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(suppliersTable).where(eq(suppliersTable.id, params.data.id));
@@ -178,7 +178,7 @@ router.get("/warehouses", requireAuth, async (_req, res): Promise<void> => {
   })));
 });
 
-router.post("/warehouses", requireAuth, async (req, res): Promise<void> => {
+router.post("/warehouses", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateWarehouseBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(warehousesTable).values(parsed.data).returning();
@@ -202,7 +202,7 @@ router.post("/warehouses", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json({ id: row.id, name: row.name, code: row.code, address: row.address, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/warehouses/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/warehouses/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateWarehouseParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateWarehouseBody.safeParse(req.body);
@@ -224,7 +224,7 @@ router.patch("/warehouses/:id", requireAuth, async (req, res): Promise<void> => 
   res.json({ id: row.id, name: row.name, code: row.code, address: row.address, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/warehouses/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/warehouses/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteWarehouseParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(warehousesTable).where(eq(warehousesTable.id, params.data.id));
@@ -253,7 +253,7 @@ router.get("/locations", requireAuth, async (req, res): Promise<void> => {
   res.json(filtered.map(r => ({ ...r, createdAt: r.createdAt.toISOString() })));
 });
 
-router.post("/locations", requireAuth, async (req, res): Promise<void> => {
+router.post("/locations", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateLocationBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(locationsTable).values(parsed.data).returning();
@@ -261,7 +261,7 @@ router.post("/locations", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json({ id: row.id, warehouseId: row.warehouseId, warehouseName: wh?.name ?? null, name: row.name, code: row.code, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/locations/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/locations/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateLocationParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateLocationBody.safeParse(req.body);
@@ -271,7 +271,7 @@ router.patch("/locations/:id", requireAuth, async (req, res): Promise<void> => {
   res.json({ id: row.id, warehouseId: row.warehouseId, warehouseName: null, name: row.name, code: row.code, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/locations/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/locations/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteLocationParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(locationsTable).where(eq(locationsTable.id, params.data.id));
@@ -284,14 +284,14 @@ router.get("/departments", requireAuth, async (_req, res): Promise<void> => {
   res.json(rows.map(r => ({ id: r.id, name: r.name, code: r.code, description: r.description, createdAt: r.createdAt.toISOString() })));
 });
 
-router.post("/departments", requireAuth, async (req, res): Promise<void> => {
+router.post("/departments", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateDepartmentBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const [row] = await db.insert(departmentsTable).values(parsed.data).returning();
   res.status(201).json({ id: row.id, name: row.name, code: row.code, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.patch("/departments/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/departments/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateDepartmentParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateDepartmentBody.safeParse(req.body);
@@ -301,7 +301,7 @@ router.patch("/departments/:id", requireAuth, async (req, res): Promise<void> =>
   res.json({ id: row.id, name: row.name, code: row.code, description: row.description, createdAt: row.createdAt.toISOString() });
 });
 
-router.delete("/departments/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/departments/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = DeleteDepartmentParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   await db.delete(departmentsTable).where(eq(departmentsTable.id, params.data.id));

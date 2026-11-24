@@ -3,7 +3,7 @@ import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, opnameTable, opnameItemsTable, itemsTable, warehousesTable, usersTable, auditLogsTable } from "@workspace/db";
 import { CreateOpnameBody, GetOpnameParams, FinalizeOpnameParams } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 
 const router: IRouter = Router();
@@ -45,7 +45,7 @@ router.get("/opname", requireAuth, async (_req, res): Promise<void> => {
   res.json(rows.map(r => fmtOpname(r, { warehouseName: r.warehouseName, createdByName: r.createdByName })));
 });
 
-router.post("/opname", requireAuth, async (req, res): Promise<void> => {
+router.post("/opname", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateOpnameBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
@@ -123,7 +123,7 @@ router.get("/opname/:id", requireAuth, async (req, res): Promise<void> => {
   });
 });
 
-router.post("/opname/:id/finalize", requireAuth, async (req, res): Promise<void> => {
+router.post("/opname/:id/finalize", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = FinalizeOpnameParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
 

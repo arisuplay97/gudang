@@ -2,7 +2,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { db, returnsTable, returnItemsTable, itemsTable, auditLogsTable, branchStocksTable } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { recordBranchStockMovement } from "./branch-stocks";
 
 const router: IRouter = Router();
@@ -50,7 +50,7 @@ router.get("/returns/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // POST /returns — buat retur baru
-router.post("/returns", requireAuth, async (req, res): Promise<void> => {
+router.post("/returns", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), async (req, res): Promise<void> => {
   const { type, warehouseId, notes, transactionDate, items } = req.body;
   if (!items?.length) { res.status(400).json({ error: "Items harus diisi" }); return; }
 
@@ -77,7 +77,8 @@ router.post("/returns", requireAuth, async (req, res): Promise<void> => {
     });
 
     // Jika retur dikirim dari cabang ke pusat, kurangi stok cabang yang bersangkutan
-    const returnBranchId = req.body.branchId || req.session.branchId;
+    // User cabang hanya boleh meretur dari cabangnya sendiri; branchId dari body hanya dipakai ADMIN/GUDANG.
+    const returnBranchId = req.session.userRole === "CABANG" ? req.session.branchId : (req.body.branchId || req.session.branchId);
     if (returnBranchId) {
       const bId = parseInt(returnBranchId);
       const [existingStock] = await db.select().from(branchStocksTable)

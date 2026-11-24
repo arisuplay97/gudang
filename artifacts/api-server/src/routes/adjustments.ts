@@ -9,7 +9,7 @@ import {
   usersTable,
   auditLogsTable,
 } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 
 const router: IRouter = Router();
@@ -66,12 +66,12 @@ router.get("/adjustments", requireAuth, async (_req, res): Promise<void> => {
     res.json(result);
   } catch (err: any) {
     console.error("Error GET /adjustments:", err);
-    res.status(500).json({ error: err.message || "Gagal memuat data penyesuaian" });
+    res.status(500).json({ error: "Gagal memuat data penyesuaian" });
   }
 });
 
 // POST /adjustments — buat penyesuaian baru
-router.post("/adjustments", requireAuth, async (req, res): Promise<void> => {
+router.post("/adjustments", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   try {
     const { referenceNumber, itemId, adjustmentType, quantity, quantityAdjusted, reason, notes, warehouseId } = req.body;
     const resolvedItemId = parseInt(String(itemId));
@@ -154,12 +154,12 @@ router.post("/adjustments", requireAuth, async (req, res): Promise<void> => {
     res.status(201).json(formatted);
   } catch (err: any) {
     console.error("Error POST /adjustments:", err);
-    res.status(500).json({ error: err.message || "Gagal menyimpan penyesuaian stok" });
+    res.status(500).json({ error: "Gagal menyimpan penyesuaian stok" });
   }
 });
 
 // POST /adjustments/:id/approve
-router.post("/adjustments/:id/approve", requireAuth, async (req, res): Promise<void> => {
+router.post("/adjustments/:id/approve", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) {
     res.status(400).json({ error: "ID tidak valid" });

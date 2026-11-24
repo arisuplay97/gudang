@@ -161,6 +161,10 @@ router.get("/branch/shipment/:tokenOrId", requireAuth, requireRole("CABANG", "AD
         res.status(404).json({ error: "Pengiriman tidak ditemukan" });
         return;
     }
+    if (req.session.userRole === "CABANG" && shipment.destinationBranchId !== req.session.branchId) {
+        res.status(403).json({ error: "Pengiriman ini bukan untuk cabang Anda" });
+        return;
+    }
 
     const trackingUnits = await db
         .select({
