@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth-context";
 import { roleLabel } from "@/lib/utils";
@@ -71,6 +71,33 @@ import {
   Smartphone,
   UserCog,
 } from "lucide-react";
+import {
+  ArrowUUpLeft,
+  Buildings,
+  ChartBar,
+  ChartPieSlice,
+  ClipboardText,
+  ClockCounterClockwise,
+  Coins,
+  MapTrifold,
+  Path,
+  Package as PhPackage,
+  Ruler as PhRuler,
+  Truck as PhTruck,
+  Wrench as PhWrench,
+  Pipe,
+  QrCode,
+  Receipt,
+  SealCheck,
+  Sparkle,
+  SquaresFour,
+  Stack,
+  Tag,
+  UserGear,
+  UserList,
+  UsersThree,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth-context";
 import NotificationCenter from "@/components/notification-center";
@@ -80,7 +107,7 @@ import { FloatingBottomDock } from "@/components/mobile/floating-bottom-dock";
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ElementType;
+  icon: PhosphorIcon;
   roles: Role[];
   badge?: string;
 }
@@ -97,7 +124,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Dashboard Utama",
         href: "/",
-        icon: LayoutDashboard,
+        icon: SquaresFour,
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -105,10 +132,10 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "MASTER",
     items: [
-      { label: "Material", href: "/master/barang", icon: Package, roles: ["ADMIN", "GUDANG"] },
-      { label: "Kategori", href: "/master/kategori", icon: Tags, roles: ["ADMIN", "GUDANG"] },
-      { label: "Satuan", href: "/master/satuan", icon: Ruler, roles: ["ADMIN", "GUDANG"] },
-      { label: "Cabang", href: "/master/gudang", icon: Warehouse, roles: ["ADMIN"] },
+      { label: "Material", href: "/master/barang", icon: PhPackage, roles: ["ADMIN", "GUDANG"] },
+      { label: "Kategori", href: "/master/kategori", icon: Tag, roles: ["ADMIN", "GUDANG"] },
+      { label: "Satuan", href: "/master/satuan", icon: PhRuler, roles: ["ADMIN", "GUDANG"] },
+      { label: "Cabang", href: "/master/gudang", icon: Buildings, roles: ["ADMIN"] },
     ],
   },
   {
@@ -117,7 +144,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Sisa Stok Cabang",
         href: "/cabang/stok-material",
-        icon: Layers,
+        icon: Stack,
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -125,36 +152,36 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "TRANSAKSI",
     items: [
-      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: PackageMinus, roles: ["ADMIN", "GUDANG"] },
-      { label: "Penerimaan (Scan QR)", href: "/cabang/receive", icon: ScanBarcode, roles: ["ADMIN", "CABANG"] },
-      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: Ruler, roles: ["ADMIN", "CABANG"] },
-      { label: "Retur Material", href: "/transaksi/retur", icon: RotateCcw, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: PhTruck, roles: ["ADMIN", "GUDANG"] },
+      { label: "Penerimaan (Scan QR)", href: "/cabang/receive", icon: QrCode, roles: ["ADMIN", "CABANG"] },
+      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: PhWrench, roles: ["ADMIN", "CABANG"] },
+      { label: "Retur Material", href: "/transaksi/retur", icon: ArrowUUpLeft, roles: ["ADMIN", "GUDANG", "CABANG"] },
     ],
   },
   {
     title: "TRACKING",
     items: [
-      { label: "Material Tracking", href: "/cabang/tracking", icon: MapPin, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Material Tracking", href: "/cabang/tracking", icon: Path, roles: ["ADMIN", "GUDANG", "CABANG"] },
     ],
   },
   {
     title: "AUDIT / SPI",
     items: [
-      { label: "Dashboard Audit", href: "/spi/dashboard", icon: BarChart3, roles: ["ADMIN", "SPI"] },
-      { label: "Verifikasi", href: "/spi/verifikasi", icon: ScrollText, roles: ["ADMIN", "SPI"] },
-      { label: "Peta Material", href: "/spi/gis", icon: MapPin, roles: ["ADMIN", "SPI"] },
-      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: ClipboardList, roles: ["ADMIN", "SPI"] },
+      { label: "Dashboard Audit", href: "/spi/dashboard", icon: ChartPieSlice, roles: ["ADMIN", "SPI"] },
+      { label: "Verifikasi", href: "/spi/verifikasi", icon: SealCheck, roles: ["ADMIN", "SPI"] },
+      { label: "Peta Material", href: "/spi/gis", icon: MapTrifold, roles: ["ADMIN", "SPI"] },
+      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: ClipboardText, roles: ["ADMIN", "SPI"] },
     ],
   },
   {
     title: "LAPORAN",
     items: [
-      { label: "Stok Cabang", href: "/laporan/stok", icon: BarChart3, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: Users, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Transaksi", href: "/laporan/transaksi", icon: FileSpreadsheet, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: Wrench, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: ScrollText, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Audit Log", href: "/laporan/log", icon: ClipboardList, roles: ["ADMIN", "SPI"] },
+      { label: "Stok Cabang", href: "/laporan/stok", icon: ChartBar, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: UsersThree, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Transaksi", href: "/laporan/transaksi", icon: Receipt, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: Pipe, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: Coins, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Audit Log", href: "/laporan/log", icon: ClockCounterClockwise, roles: ["ADMIN", "SPI"] },
     ],
   },
   {
@@ -163,14 +190,14 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Tiara Assistant",
         href: "/ai-assistant",
-        icon: Sparkles,
+        icon: Sparkle,
         roles: ["ADMIN"],
         badge: "AI",
       },
       {
         label: "Pengguna",
         href: "/pengguna",
-        icon: Users,
+        icon: UserList,
         roles: ["ADMIN"],
       },
     ],
@@ -181,7 +208,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Pengaturan Akun",
         href: "/pengaturan?tab=profil",
-        icon: UserCog,
+        icon: UserGear,
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -274,9 +301,10 @@ function NavLink({
         <span className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
       )}
       <item.icon
+        weight={isActive ? "fill" : "duotone"}
         className={cn(
-          "h-[18px] w-[18px] shrink-0 transition-colors",
-          isActive ? "text-primary" : "text-muted-foreground/80 group-hover:text-foreground"
+          "h-[19px] w-[19px] shrink-0 transition-colors",
+          isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
         )}
       />
       {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
@@ -487,14 +515,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
-      {/* Desktop sidebar: panel mengambang, tanpa garis pemisah */}
+      {/* Desktop sidebar: menempel penuh di tepi layar (tidak floating) */}
       <aside
         className={cn(
-          "hidden shrink-0 py-3 pl-3 transition-[width] duration-300 ease-in-out lg:block",
+          "hidden shrink-0 transition-[width] duration-300 ease-in-out lg:block",
           collapsed ? "w-[84px]" : "w-[276px]"
         )}
       >
-        <div className="h-full overflow-hidden rounded-2xl bg-card shadow-[var(--surface-shadow)]">
+        <div className="h-full overflow-hidden bg-card">
           <SidebarContent isCollapsed={collapsed} />
         </div>
       </aside>
@@ -516,7 +544,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {/* Mobile Native Header ala Image 1 (Khusus Layar HP / PWA - 0% Hamburger, 0% Desktop Sidebar) */}
           <div className="flex lg:hidden items-center justify-between w-full">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Avatar className="w-8 h-8 rounded-xl border border-border/80 shrink-0">
+              <Avatar className="w-8 h-8 rounded-xl shrink-0 shadow-[var(--surface-shadow)]">
                 <AvatarFallback className="text-xs font-bold bg-sky-600 text-white rounded-xl">
                   {initials}
                 </AvatarFallback>
@@ -578,8 +606,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Breadcrumb className="hidden sm:flex">
             <BreadcrumbList>
               {breadcrumbItems.map((item, i) => (
-                <BreadcrumbItem key={item.href}>
+                <Fragment key={`${i}-${item.href}`}>
+                  {/* Pemisah adalah <li> sendiri; tidak boleh berada di dalam <li> BreadcrumbItem. */}
                   {i > 0 && <BreadcrumbSeparator />}
+                  <BreadcrumbItem>
                   {i === breadcrumbItems.length - 1 ? (
                     <BreadcrumbPage>{item.label}</BreadcrumbPage>
                   ) : (
@@ -590,7 +620,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                       {item.label}
                     </BreadcrumbLink>
                   )}
-                </BreadcrumbItem>
+                  </BreadcrumbItem>
+                </Fragment>
               ))}
             </BreadcrumbList>
           </Breadcrumb>

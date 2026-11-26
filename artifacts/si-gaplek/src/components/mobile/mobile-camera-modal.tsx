@@ -51,7 +51,7 @@ export function MobileCameraModal({
       <DialogContent className="max-w-md w-[92vw] p-0 overflow-hidden rounded-3xl border-border bg-card shadow-2xl">
         <DialogHeader className="p-4 pb-2 border-b border-border/50">
           <div className="flex items-center justify-between">
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
+            <DialogTitle className="text-base font-semibold flex items-center gap-2">
               <Camera className="w-4 h-4 text-primary" />
               Pindai Barcode / QR
             </DialogTitle>
@@ -101,7 +101,7 @@ export function MobileCameraModal({
           </p>
 
           {/* Camera Scanner View */}
-          <div className="relative rounded-2xl overflow-hidden bg-black/90 min-h-[220px] flex items-center justify-center border border-border">
+          <div className="relative rounded-2xl overflow-hidden bg-black/90 min-h-[220px] flex items-center justify-center">
             {isScanning ? (
               <BarcodeScanner
                 open={open}
@@ -122,7 +122,7 @@ export function MobileCameraModal({
 
           {/* Manual Input Fallback */}
           <form onSubmit={handleManualSubmit} className="space-y-2 pt-1">
-            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+            <p className="text-[11px] font-semibold text-muted-foreground">
               Atau Masukkan Kode Manual
             </p>
             <div className="flex gap-2">
@@ -136,7 +136,7 @@ export function MobileCameraModal({
                       ? "Kode material (misal: MAT-001)"
                       : "No. SPK (misal: BK-2026-001)"
                   }
-                  className="pl-9 h-10 text-xs rounded-xl bg-muted/40 font-mono"
+                  className="pl-9 h-10 text-xs rounded-xl bg-muted/60 font-mono"
                 />
               </div>
               <Button type="submit" size="sm" className="h-10 px-4 rounded-xl text-xs font-semibold">

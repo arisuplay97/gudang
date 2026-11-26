@@ -65,7 +65,7 @@ interface DashboardStats {
 
 function DashCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl p-5 bg-card text-card-foreground border border-border transition-colors duration-200 ${className}`}>
+    <div className={`rounded-2xl p-5 bg-card text-card-foreground transition-colors duration-200 ${className}`}>
       {children}
     </div>
   );
@@ -129,7 +129,7 @@ export default function CabangDashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#e8f5e3] dark:bg-green-950/50 text-[#5b7553] dark:text-green-400 border border-[#a3b899]/40">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#e8f5e3] dark:bg-green-950/50 text-[#5b7553] dark:text-green-400">
                 <Building2 className="w-3.5 h-3.5" /> Unit Cabang
               </span>
               <span className="text-xs text-[#8a8a7a] dark:text-muted-foreground font-mono">
@@ -154,7 +154,7 @@ export default function CabangDashboardPage() {
             </button>
             <button
               onClick={() => setLocation("/cabang/pemasangan")}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground border border-[#eae8e0] dark:border-border transition-colors shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground transition-colors shadow-[var(--surface-shadow)]"
             >
               <Wrench className="w-4 h-4 text-[#8b6b4a]" />
               Alokasi Pemasangan
@@ -377,15 +377,15 @@ export default function CabangDashboardPage() {
               </div>
             </div>
             <div className="space-y-2.5 text-xs text-[#6b6b5e] dark:text-muted-foreground leading-relaxed">
-              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 border border-[#eae8e0]/60 dark:border-border/40">
+              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 shadow-[var(--surface-shadow)]">
                 <span className="w-4 h-4 rounded-full bg-[#5b7553] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
                 <span><strong>Scan QR Surat Jalan / BPB:</strong> Cukup pindai kode QR pada lembar Surat Jalan / BPB resmi dari gudang pusat. Rincian dan kuantitas seluruh barang otomatis terverifikasi.</span>
               </div>
-              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 border border-[#eae8e0]/60 dark:border-border/40">
+              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 shadow-[var(--surface-shadow)]">
                 <span className="w-4 h-4 rounded-full bg-[#5b7553] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
                 <span><strong>Anti-Rescan Terkunci:</strong> Unit yang telah tercatat diterima terkunci secara sistemik dari potensi rescan atau duplikasi.</span>
               </div>
-              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 border border-[#eae8e0]/60 dark:border-border/40">
+              <div className="flex items-start gap-2.5 p-2 rounded-lg bg-white/60 dark:bg-muted/20 shadow-[var(--surface-shadow)]">
                 <span className="w-4 h-4 rounded-full bg-[#5b7553] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
                 <span><strong>Geotagging & SPI:</strong> Pemasangan di pelanggan wajib melampirkan koordinat GPS dan foto fisik untuk audit verifikasi tim SPI.</span>
               </div>
@@ -414,14 +414,14 @@ export default function CabangDashboardPage() {
               </button>
               <button
                 onClick={() => setLocation("/transaksi/retur")}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground border border-[#eae8e0] dark:border-border transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground transition-colors shadow-[var(--surface-shadow)]"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-[#8b6b4a]" /> Retur ke Pusat
               </button>
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#eae8e0] dark:border-border overflow-hidden">
+          <div className="rounded-xl overflow-hidden shadow-[var(--surface-shadow)]">
             <Table>
               <TableHeader>
                 <TableRow className="bg-[#f7f6f3] dark:bg-muted/40 hover:bg-[#f7f6f3]">
@@ -487,7 +487,7 @@ export default function CabangDashboardPage() {
             </div>
             <button
               onClick={() => setLocation("/cabang/receive")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground border border-[#eae8e0] dark:border-border transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-card hover:bg-[#f0efe9] dark:hover:bg-muted text-[#2d2d2a] dark:text-foreground transition-colors shadow-[var(--surface-shadow)]"
             >
               Buka Halaman Penerimaan <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -527,12 +527,12 @@ export default function CabangDashboardPage() {
                           </span>
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${
-                              s.isFullyReceived
-                                ? "bg-[#e8f5e3] text-[#5b7553] border border-[#a3b899]/50"
-                                : s.receivedUnits > 0
-                                ? "bg-[#f5f0e0] text-[#8b6b4a] border border-[#e8c468]/50"
-                                : "bg-[#fff0e6] text-[#c27c5a] border border-[#c27c5a]/30"
-                            }`}
+ s.isFullyReceived
+ ?"bg-[#e8f5e3] text-[#5b7553]"
+ : s.receivedUnits > 0
+ ?"bg-[#f5f0e0] text-[#8b6b4a]"
+ :"bg-[#fff0e6] text-[#c27c5a]"
+ }`}
                           >
                             {s.isFullyReceived
                               ? "Lengkap Diterima"
@@ -579,7 +579,7 @@ export default function CabangDashboardPage() {
                     </div>
 
                     {/* Items preview */}
-                    <div className="bg-[#f7f6f3] dark:bg-muted/30 rounded-xl p-3 space-y-1.5 text-xs border border-[#eae8e0]/60 dark:border-border/40">
+                    <div className="bg-[#f7f6f3] dark:bg-muted/30 rounded-xl p-3 space-y-1.5 text-xs">
                       {(s.units ?? []).slice(0, 3).map((u: ShipmentItem, i: number) => (
                         <div key={u.trackingId} className="flex items-center justify-between py-0.5">
                           <span className="font-medium text-[#2d2d2a] dark:text-foreground truncate max-w-[200px] sm:max-w-[260px]">

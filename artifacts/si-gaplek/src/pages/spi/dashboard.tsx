@@ -74,7 +74,7 @@ function DashCard({
 }) {
   return (
     <div
-      className={`rounded-2xl p-5 bg-card text-card-foreground border border-border/80 shadow-xs dark:shadow-none transition-all duration-200 ${className}`}
+      className={`rounded-2xl p-5 bg-card text-card-foreground shadow-[var(--surface-shadow)] transition-all duration-200 ${className}`}
     >
       {children}
     </div>
@@ -86,7 +86,7 @@ function SpiTooltip({ active, payload }: any) {
   if (!active || !payload || !payload.length) return null;
   const p = payload[0];
   return (
-    <div className="rounded-xl p-3 bg-card/95 backdrop-blur-md border border-border shadow-xl text-card-foreground text-xs space-y-1.5 min-w-[140px]">
+    <div className="rounded-xl p-3 bg-card/95 backdrop-blur-md shadow-xl text-card-foreground text-xs space-y-1.5 min-w-[140px]">
       <p className="font-semibold text-foreground border-b border-border/60 pb-1">
         {payload[0].name || payload[0].payload?.branchName || payload[0].payload?.name}
       </p>
@@ -156,7 +156,7 @@ export default function SpiDashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-border/40">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Satuan Pengawasan Intern (SPI)
               </span>
@@ -185,14 +185,14 @@ export default function SpiDashboardPage() {
             </button>
             <button
               onClick={() => navigate("/spi/laporan-audit")}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-card border border-border text-foreground hover:bg-muted transition-colors"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-card text-foreground hover:bg-muted transition-colors shadow-[var(--surface-shadow)]"
             >
               <ClipboardList className="w-4 h-4 text-muted-foreground" />
               Laporan Audit
             </button>
             <button
               onClick={() => navigate("/spi/gis")}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-card border border-border text-foreground hover:bg-muted transition-colors"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-card text-foreground hover:bg-muted transition-colors shadow-[var(--surface-shadow)]"
             >
               <MapPin className="w-4 h-4 text-primary" />
               Peta GIS
@@ -409,7 +409,7 @@ export default function SpiDashboardPage() {
 
               {/* Breakdown List */}
               <div className="mt-4 space-y-2">
-                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/60 hover:bg-muted/70 transition-colors text-xs">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     <span className="font-medium text-foreground">Sesuai SLA (Normal)</span>
@@ -419,7 +419,7 @@ export default function SpiDashboardPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/60 hover:bg-muted/70 transition-colors text-xs">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                     <span className="font-medium text-foreground">Terpasang Parsial</span>
@@ -429,7 +429,7 @@ export default function SpiDashboardPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/60 hover:bg-muted/70 transition-colors text-xs">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
                     <span className="font-medium text-foreground">Menunggu Verifikasi</span>
@@ -439,7 +439,7 @@ export default function SpiDashboardPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-muted/60 hover:bg-muted/70 transition-colors text-xs">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
                     <span className="font-medium text-foreground">Melewati Batas (Overdue)</span>
@@ -480,7 +480,7 @@ export default function SpiDashboardPage() {
 
               <div className="mt-3.5 space-y-2.5">
                 {/* Menunggu Diterima */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 hover:border-border transition-colors">
+                <div className="flex items-center justify-between p-2.5 rounded-xl transition-colors bg-muted/50 hover:bg-muted">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-muted/60 text-foreground flex items-center justify-center shrink-0">
                       <Truck className="w-4 h-4" />
@@ -496,7 +496,7 @@ export default function SpiDashboardPage() {
                 </div>
 
                 {/* Menunggu Pemasangan */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 hover:border-border transition-colors">
+                <div className="flex items-center justify-between p-2.5 rounded-xl transition-colors bg-muted/50 hover:bg-muted">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-muted/60 text-foreground flex items-center justify-center shrink-0">
                       <Timer className="w-4 h-4" />
@@ -510,7 +510,7 @@ export default function SpiDashboardPage() {
                 </div>
 
                 {/* Sebagian Terpasang */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 hover:border-border transition-colors">
+                <div className="flex items-center justify-between p-2.5 rounded-xl transition-colors bg-muted/50 hover:bg-muted">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-muted/60 text-foreground flex items-center justify-center shrink-0">
                       <Activity className="w-4 h-4" />
@@ -524,7 +524,7 @@ export default function SpiDashboardPage() {
                 </div>
 
                 {/* Location Mismatch */}
-                <div className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 hover:border-border transition-colors">
+                <div className="flex items-center justify-between p-2.5 rounded-xl transition-colors bg-muted/50 hover:bg-muted">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-muted/60 text-foreground flex items-center justify-center shrink-0">
                       <MapPin className="w-4 h-4" />
@@ -569,7 +569,7 @@ export default function SpiDashboardPage() {
                 {/* Action 1: Verifikasi Pending */}
                 <button
                   onClick={() => navigate("/spi/verifikasi")}
-                  className="w-full flex items-center justify-between p-3 rounded-xl border border-border/70 hover:border-primary/50 hover:bg-muted/40 transition-all text-left group"
+                  className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-muted/40 transition-all text-left group bg-muted/50 hover:bg-muted"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-muted/60 text-foreground flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -590,7 +590,7 @@ export default function SpiDashboardPage() {
                 {/* Action 2: Material Overdue */}
                 <button
                   onClick={() => navigate("/cabang/tracking")}
-                  className="w-full flex items-center justify-between p-3 rounded-xl border border-border/70 hover:border-border transition-all text-left group"
+                  className="w-full flex items-center justify-between p-3 rounded-xl transition-all text-left group bg-muted/50 hover:bg-muted"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-muted/60 text-foreground flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -611,7 +611,7 @@ export default function SpiDashboardPage() {
                 {/* Action 3: Peta GIS */}
                 <button
                   onClick={() => navigate("/spi/gis")}
-                  className="w-full flex items-center justify-between p-3 rounded-xl border border-border/70 hover:border-border transition-all text-left group"
+                  className="w-full flex items-center justify-between p-3 rounded-xl transition-all text-left group bg-muted/50 hover:bg-muted"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-muted/60 text-foreground flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">

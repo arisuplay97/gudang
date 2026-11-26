@@ -161,7 +161,7 @@ export default function LaporanPemasanganAksesorisPage() {
       </motion.div>
 
       {/* ── Filters (Bulan, Tahun, Cabang, Pencarian) ── */}
-      <div className="bg-card p-3 rounded-xl border border-border/80 shadow-xs space-y-2">
+      <div className="bg-card p-3 rounded-xl space-y-2 shadow-[var(--surface-shadow)]">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 items-center">
           {/* 1. Pencarian */}
           <div className="relative">
@@ -234,9 +234,9 @@ export default function LaporanPemasanganAksesorisPage() {
       </div>
 
       {/* ── Table Sheet Preview (Exactly Matching User's Image Format) ── */}
-      <Card className="border border-border/80 shadow-sm overflow-hidden bg-card">
+      <Card className="overflow-hidden bg-card shadow-[var(--surface-shadow)]">
         {/* Document Header Title inside the sheet preview */}
-        <div className="p-4 border-b bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 border-b bg-muted/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img src="/logo-perumdam.png" alt="Logo Perumdam" className="h-12 w-auto object-contain shrink-0" />
             <div>

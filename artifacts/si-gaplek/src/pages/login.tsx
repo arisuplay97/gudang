@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth-context";
 import { Loader2, AlertCircle, Eye, EyeOff } from "lucide-react";
+import { LoginFluid } from "@/components/login-fluid";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -11,6 +12,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const [, setLocation] = useLocation();
+  // Fluida WebGL interaktif; jatuh ke latar CSS bila tidak didukung atau pengguna meminta animasi minimal.
+  const [fluid, setFluid] = useState(
+    () => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,11 +34,15 @@ export default function LoginPage() {
 
   return (
     <div className="login-stage">
-      <div className="login-aurora" aria-hidden="true">
-        <span className="login-blob login-blob-a" />
-        <span className="login-blob login-blob-b" />
-        <span className="login-blob login-blob-c" />
-      </div>
+      {fluid ? (
+        <LoginFluid onUnsupported={() => setFluid(false)} />
+      ) : (
+        <div className="login-aurora" aria-hidden="true">
+          <span className="login-blob login-blob-a" />
+          <span className="login-blob login-blob-b" />
+          <span className="login-blob login-blob-c" />
+        </div>
+      )}
 
       <main className="login-card">
         <div className="flex flex-col items-center text-center">
@@ -46,7 +55,7 @@ export default function LoginPage() {
             Selamat datang kembali
           </h1>
           <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
-            Masuk ke SI GAPLEK untuk memantau aksesoris
+            Masukkan kredensial untuk mengakses akun Anda
           </p>
         </div>
 

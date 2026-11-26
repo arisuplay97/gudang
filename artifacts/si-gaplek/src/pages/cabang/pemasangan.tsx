@@ -92,7 +92,7 @@ const getEvidenceDraft = (allocId: number): EvidenceDraft | null => {
   }
 };
 
-const saveEvidenceDraft = (allocId: number, data: Partial<EvidenceDraft>) => {
+const saveEvidenceDraft = (allocId: number, data: Partial<EvidenceDraft>): boolean => {
   try {
     const existing = getEvidenceDraft(allocId) || {
       allocationId: allocId,
@@ -108,9 +108,29 @@ const saveEvidenceDraft = (allocId: number, data: Partial<EvidenceDraft>) => {
       savedAt: new Date().toISOString(),
     };
     localStorage.setItem(`${DRAFT_PREFIX}${allocId}`, JSON.stringify(updated));
+    return true;
   } catch (err) {
     console.warn("Storage quota exceeded or error saving draft", err);
+    return false;
   }
+};
+
+/** Pesan kamera yang bisa dipahami petugas, berdasarkan jenis error dari browser. */
+const cameraErrorMessage = (err: unknown): string => {
+  const name = (err as { name?: string } | null)?.name ?? "";
+  if (typeof window !== "undefined" && !window.isSecureContext) {
+    return "Kamera hanya bisa dipakai lewat alamat https.";
+  }
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return "Izin kamera ditolak. Izinkan akses kamera untuk situs ini di pengaturan browser, lalu tekan Coba Lagi.";
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError") {
+    return "Kamera tidak ditemukan di perangkat ini.";
+  }
+  if (name === "NotReadableError" || name === "AbortError") {
+    return "Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain, lalu tekan Coba Lagi.";
+  }
+  return (err as { message?: string } | null)?.message || "Gagal mengaktifkan kamera.";
 };
 
 const removeEvidenceDraft = (allocId: number) => {
@@ -153,9 +173,13 @@ export default function CabangPemasanganPage() {
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // Nomor permintaan kamera: hasil getUserMedia yang sudah kedaluwarsa (modal ditutup / kamera diganti) langsung dimatikan.
+  const cameraReqRef = useRef(0);
+  const captureTimeRef = useRef<string | null>(null);
 
   // Petugas yang mengerjakan
   const [selectedTechIds, setSelectedTechIds] = useState<number[]>([]);
+  const [installedQty, setInstalledQty] = useState<string>("");
   const [customTechNames, setCustomTechNames] = useState<string>("");
 
   const { data: techniciansData } = useQuery<{ id: number; fullName: string; username: string; role: string }[]>({
@@ -307,6 +331,7 @@ export default function CabangPemasanganPage() {
 
   // ─── Camera Methods ───
   const startCamera = useCallback(async (facing: "environment" | "user" = cameraFacingMode) => {
+    const reqId = ++cameraReqRef.current;
     setCameraError(null);
     setCameraStreaming(false);
 
@@ -317,7 +342,11 @@ export default function CabangPemasanganPage() {
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error("Perangkat atau browser ini tidak mendukung akses kamera langsung.");
+        throw new Error(
+          window.isSecureContext
+            ? "Perangkat atau browser ini tidak mendukung akses kamera langsung."
+            : "Kamera hanya bisa dipakai lewat alamat https."
+        );
       }
 
       let stream: MediaStream;
@@ -331,7 +360,9 @@ export default function CabangPemasanganPage() {
           },
           audio: false,
         });
-      } catch {
+      } catch (firstErr) {
+        // Izin ditolak tidak akan berubah dengan constraint lain — jangan minta ulang.
+        if ((firstErr as { name?: string })?.name === "NotAllowedError") throw firstErr;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: facing },
@@ -342,33 +373,22 @@ export default function CabangPemasanganPage() {
         }
       }
 
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play();
-          setCameraStreaming(true);
-        };
+      const video = videoRef.current;
+      if (reqId !== cameraReqRef.current || !video) {
+        // Modal sudah ditutup atau kamera diminta ulang selagi menunggu izin: matikan stream ini.
+        stream.getTracks().forEach((track) => track.stop());
+        if (reqId === cameraReqRef.current) setCameraError("Tampilan kamera belum siap. Tekan Coba Lagi.");
+        return;
       }
-    } catch (err: any) {
-      setCameraError(err.message || "Gagal mengaktifkan kamera.");
-    }
 
-    // Live GPS
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCurrentGps({
-            lat: pos.coords.latitude,
-            lon: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-          });
-        },
-        (err) => {
-          console.warn("GPS error during camera start:", err);
-        },
-        { enableHighAccuracy: true, timeout: 8000 }
-      );
+      streamRef.current = stream;
+      video.srcObject = stream;
+      video.onloadedmetadata = () => {
+        video.play().catch(() => undefined);
+        if (reqId === cameraReqRef.current) setCameraStreaming(true);
+      };
+    } catch (err) {
+      if (reqId === cameraReqRef.current) setCameraError(cameraErrorMessage(err));
     }
   }, [cameraFacingMode]);
 
@@ -379,16 +399,49 @@ export default function CabangPemasanganPage() {
   };
 
   const stopCamera = useCallback(() => {
+    cameraReqRef.current++;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraStreaming(false);
   }, []);
+
+  // Kamera wajib mati saat halaman ditinggalkan.
+  useEffect(() => {
+    return () => {
+      cameraReqRef.current++;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    };
+  }, []);
+
+  // GPS dipantau selama modal bukti terbuka (termasuk saat memulihkan draf), bukan hanya saat kamera menyala.
+  useEffect(() => {
+    if (!cameraModalOpen) return undefined;
+    setCurrentGps(null);
+    if (!navigator.geolocation) return undefined;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setCurrentGps({
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      (err) => {
+        console.warn("GPS error:", err.message);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [cameraModalOpen]);
 
   // Open modal with automatic draft restoration
   const openCameraModal = (alloc: AllocationItem) => {
     setSelectedAllocation(alloc);
+    setInstalledQty(String(alloc.quantity));
     setRotationAngle(0);
 
     const draft = getEvidenceDraft(alloc.allocationId);
@@ -396,6 +449,7 @@ export default function CabangPemasanganPage() {
       setCapturedPhotoBefore(draft.photoBeforeBase64);
       if (draft.photoAfterBase64) {
         setCapturedPhotoAfter(draft.photoAfterBase64);
+        captureTimeRef.current = draft.savedAt ?? null;
         setPhotoStage("REVIEW");
       } else {
         setCapturedPhotoAfter("");
@@ -414,6 +468,7 @@ export default function CabangPemasanganPage() {
       setPhotoStage("BEFORE");
     }
 
+    if (!(draft && draft.photoAfterBase64)) captureTimeRef.current = null;
     setCameraModalOpen(true);
   };
 
@@ -448,7 +503,8 @@ export default function CabangPemasanganPage() {
   const getApproxKb = (b64: string) => {
     if (!b64) return "0 KB";
     const sizeInBytes = (b64.length * 3) / 4;
-    return `${Math.round(sizeInBytes / 1024)} KB (.webp)`;
+    const ext = b64.startsWith("data:image/webp") ? ".webp" : ".jpg";
+    return `${Math.round(sizeInBytes / 1024)} KB (${ext})`;
   };
 
   // ─── Professional Minimalist Watermark Generator (Live Camera Only) ───
@@ -589,12 +645,26 @@ export default function CabangPemasanganPage() {
 
     ctx.restore();
 
-    return canvas.toDataURL("image/webp", 0.78);
+    // Safari/iOS tidak bisa mengekspor WebP dan diam-diam menghasilkan PNG berukuran besar; pakai JPEG di sana.
+    const webp = canvas.toDataURL("image/webp", 0.78);
+    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
   };
 
   // Capture from live camera
   const handleCapture = (stage: "BEFORE" | "AFTER") => {
     if (!videoRef.current || !selectedAllocation) return;
+    if (!cameraStreaming || !videoRef.current.videoWidth) {
+      toast({ variant: "destructive", title: "Kamera Belum Siap", description: "Tunggu sampai gambar kamera muncul, lalu ambil foto lagi." });
+      return;
+    }
+    if (!currentGps) {
+      toast({
+        variant: "destructive",
+        title: "GPS Belum Terkunci",
+        description: "Aktifkan lokasi (GPS) di HP dan izinkan akses lokasi untuk situs ini. Foto bukti wajib memuat koordinat.",
+      });
+      return;
+    }
     const dataUrl = generateWatermarkedImage(videoRef.current, stage);
     if (!dataUrl) return;
 
@@ -602,7 +672,7 @@ export default function CabangPemasanganPage() {
       setCapturedPhotoBefore(dataUrl);
       setPhotoStage("AFTER");
       // AUTO SAVE DRAFT TO LOCALSTORAGE
-      saveEvidenceDraft(selectedAllocation.allocationId, {
+      const draftSaved = saveEvidenceDraft(selectedAllocation.allocationId, {
         itemName: selectedAllocation.itemName,
         referenceNo: selectedAllocation.referenceNo,
         photoBeforeBase64: dataUrl,
@@ -613,10 +683,13 @@ export default function CabangPemasanganPage() {
       setDraftVersion((v) => v + 1);
       toast({
         title: "Foto 1 (Sebelum) Berhasil",
-        description: "Draf tersimpan otomatis. Lanjutkan ke Foto 2 (Sesudah).",
+        description: draftSaved
+          ? "Draf tersimpan otomatis. Lanjutkan ke Foto 2 (Sesudah)."
+          : "Lanjutkan ke Foto 2 (Sesudah). Draf tidak tersimpan (memori penuh), jangan tutup halaman ini.",
       });
     } else {
       setCapturedPhotoAfter(dataUrl);
+      captureTimeRef.current = new Date().toISOString();
       setPhotoStage("REVIEW");
       stopCamera();
       // AUTO SAVE DRAFT TO LOCALSTORAGE
@@ -645,8 +718,18 @@ export default function CabangPemasanganPage() {
       return;
     }
 
-    const lat = currentGps?.lat ?? (selectedAllocation.plannedLatitude ? parseFloat(selectedAllocation.plannedLatitude) : -8.584);
-    const lon = currentGps?.lon ?? (selectedAllocation.plannedLongitude ? parseFloat(selectedAllocation.plannedLongitude) : 116.109);
+    // Koordinat bukti harus hasil GPS perangkat. Tidak ada koordinat pengganti (rencana/bawaan),
+    // karena itu membuat pemeriksaan deviasi lokasi oleh SPI tidak berarti.
+    if (!currentGps) {
+      toast({
+        variant: "destructive",
+        title: "GPS Belum Terkunci",
+        description: "Aktifkan lokasi (GPS) di HP dan izinkan akses lokasi untuk situs ini, tunggu sampai indikator GPS muncul, lalu kirim lagi.",
+      });
+      return;
+    }
+    const lat = currentGps.lat;
+    const lon = currentGps.lon;
 
     const selectedTechObjects = (techniciansData || []).filter((t) => selectedTechIds.includes(t.id));
     const selectedNames = selectedTechObjects.map((t) => t.fullName);
@@ -662,14 +745,25 @@ export default function CabangPemasanganPage() {
       return;
     }
 
+    const installedNum = parseInt(installedQty);
+    if (!Number.isInteger(installedNum) || installedNum < 0 || installedNum > selectedAllocation.quantity) {
+      toast({
+        variant: "destructive",
+        title: "Jumlah Terpasang Tidak Valid",
+        description: `Isi jumlah yang benar-benar terpasang (0 sampai ${selectedAllocation.quantity}). Selisih yang tidak terpasang wajib diretur ke gudang.`,
+      });
+      return;
+    }
+
     submitEvidenceMutation.mutate({
       allocationId: selectedAllocation.allocationId,
+      installedQty: installedNum,
       photoBeforeBase64: capturedPhotoBefore,
       photoBase64: capturedPhotoAfter,
       latitude: lat,
       longitude: lon,
-      gpsAccuracy: currentGps?.accuracy ?? 5.0,
-      clientCaptureTime: new Date().toISOString(),
+      gpsAccuracy: currentGps.accuracy,
+      clientCaptureTime: captureTimeRef.current ?? new Date().toISOString(),
       idempotencyKey: crypto.randomUUID(),
       technicianNames: allNames.join(", "),
       technicianIds: selectedTechIds.join(","),
@@ -682,7 +776,7 @@ export default function CabangPemasanganPage() {
         /* ─── MOBILE NATIVE VIEW ─── */
         <div className="space-y-4 pb-24">
           {/* Mobile Hero Header */}
-          <div className="p-4 rounded-3xl bg-linear-to-br from-card via-card to-muted/40 border border-border/60 shadow-xs space-y-2">
+          <div className="p-4 rounded-3xl bg-linear-to-br from-card via-card to-muted/40 shadow-xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-wider uppercase text-primary px-2.5 py-0.5 rounded-full bg-primary/10">
                 Pemasangan & Evidence
@@ -691,14 +785,14 @@ export default function CabangPemasanganPage() {
                 {user?.branchName || "Cabang"}
               </span>
             </div>
-            <h1 className="text-xl font-black text-foreground tracking-tight">Dokumentasi Lapangan</h1>
+            <h1 className="text-xl font-semibold text-foreground tracking-tight">Dokumentasi Lapangan</h1>
             <p className="text-xs text-muted-foreground leading-relaxed">
               Catat alokasi titik fisik dan ambil bukti foto dengan stempel GPS & watermark resmi SPI.
             </p>
           </div>
 
           {/* Segmented Stage Switcher */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-muted/60 border border-border/40 text-xs">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-muted/60 text-xs">
             <button
               type="button"
               onClick={() => setActiveTab("allocations")}
@@ -752,7 +846,7 @@ export default function CabangPemasanganPage() {
                   <Skeleton className="h-24 w-full rounded-2xl" />
                 </div>
               ) : readyForAllocTrackings.length === 0 ? (
-                <div className="p-8 text-center rounded-3xl bg-card border border-border/60 text-muted-foreground space-y-2">
+                <div className="p-8 text-center rounded-3xl bg-card text-muted-foreground space-y-2 shadow-[var(--surface-shadow)]">
                   <FolderOpen className="w-8 h-8 mx-auto text-muted-foreground/30" />
                   <p className="text-xs font-semibold text-foreground">Tidak Ada Material Siap Alokasi</p>
                   <p className="text-[11px] text-muted-foreground">
@@ -763,7 +857,7 @@ export default function CabangPemasanganPage() {
                 readyForAllocTrackings.map((track) => (
                   <div
                     key={track.id}
-                    className="p-4 rounded-3xl bg-card border border-border/60 shadow-2xs space-y-3"
+                    className="p-4 rounded-3xl bg-card space-y-3 shadow-[var(--surface-shadow)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="space-y-0.5">
@@ -775,7 +869,7 @@ export default function CabangPemasanganPage() {
                       </Badge>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 py-2 px-3 rounded-2xl bg-muted/40 text-center text-xs">
+                    <div className="grid grid-cols-3 gap-2 py-2 px-3 rounded-2xl bg-muted/60 text-center text-xs">
                       <div>
                         <p className="text-[10px] text-muted-foreground">Total SJ</p>
                         <p className="font-bold text-foreground text-sm">{track.totalQuantity}</p>
@@ -812,7 +906,7 @@ export default function CabangPemasanganPage() {
                   <Skeleton className="h-24 w-full rounded-2xl" />
                 </div>
               ) : pendingEvidenceAllocations.length === 0 ? (
-                <div className="p-8 text-center rounded-3xl bg-card border border-border/60 text-muted-foreground space-y-2">
+                <div className="p-8 text-center rounded-3xl bg-card text-muted-foreground space-y-2 shadow-[var(--surface-shadow)]">
                   <Camera className="w-8 h-8 mx-auto text-muted-foreground/30" />
                   <p className="text-xs font-semibold text-foreground">Semua Titik Sudah Didokumentasikan</p>
                   <p className="text-[11px] text-muted-foreground">
@@ -828,7 +922,7 @@ export default function CabangPemasanganPage() {
                   return (
                     <div
                       key={alloc.allocationId}
-                      className="p-4 rounded-3xl bg-card border border-border/60 shadow-2xs space-y-3"
+                      className="p-4 rounded-3xl bg-card space-y-3 shadow-[var(--surface-shadow)]"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5">
@@ -841,7 +935,7 @@ export default function CabangPemasanganPage() {
                       </div>
 
                       {alloc.plannedLatitude && alloc.plannedLongitude && (
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/40 text-[11px] font-mono text-muted-foreground">
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/60 text-[11px] font-mono text-muted-foreground">
                           <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
                           <span>Target: {alloc.plannedLatitude}, {alloc.plannedLongitude}</span>
                         </div>
@@ -855,7 +949,7 @@ export default function CabangPemasanganPage() {
                       )}
 
                       {alloc.status === "REJECTED" && (
-                        <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-500">
+                        <div className="p-2.5 rounded-xl bg-rose-500/10 text-[11px] text-rose-500">
                           Bukti ditolak oleh auditor SPI. Ambil ulang foto dengan sudut & watermark GPS jelas.
                         </div>
                       )}
@@ -878,7 +972,7 @@ export default function CabangPemasanganPage() {
           {activeTab === "history" && (
             <div className="space-y-2.5">
               {completedAllocations.length === 0 ? (
-                <div className="p-8 text-center rounded-3xl bg-card border border-border/60 text-muted-foreground space-y-2">
+                <div className="p-8 text-center rounded-3xl bg-card text-muted-foreground space-y-2 shadow-[var(--surface-shadow)]">
                   <ShieldCheck className="w-8 h-8 mx-auto text-muted-foreground/30" />
                   <p className="text-xs font-semibold text-foreground">Belum Ada Bukti Selesai</p>
                 </div>
@@ -888,7 +982,7 @@ export default function CabangPemasanganPage() {
                   return (
                     <div
                       key={alloc.allocationId}
-                      className="p-3.5 rounded-2xl bg-card border border-border/60 shadow-2xs flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-2xl bg-card flex items-center justify-between gap-3 shadow-[var(--surface-shadow)]"
                     >
                       <div className="space-y-0.5 min-w-0">
                         <p className="font-bold text-xs text-foreground truncate">{alloc.itemName}</p>
@@ -899,10 +993,10 @@ export default function CabangPemasanganPage() {
                       <Badge
                         variant={isVerified ? "default" : "secondary"}
                         className={`text-[10px] font-semibold shrink-0 gap-1 rounded-full ${
-                          isVerified
-                            ? "bg-emerald-600 text-white"
-                            : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
-                        }`}
+ isVerified
+ ?"bg-emerald-600 text-white"
+ :"bg-amber-500/10 text-amber-600 dark:text-amber-400"
+ }`}
                       >
                         {isVerified ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
                         {isVerified ? "TERVERIFIKASI" : "MENUNGGU SPI"}
@@ -965,7 +1059,7 @@ export default function CabangPemasanganPage() {
               <Skeleton className="h-20 w-full rounded-xl" />
             </div>
           ) : readyForAllocTrackings.length === 0 ? (
-            <Card className="border-dashed p-8 text-center bg-muted/20">
+            <Card className="border-dashed p-8 text-center bg-muted/60">
               <FolderOpen className="w-10 h-10 mx-auto text-muted-foreground/30 mb-2" />
               <p className="font-medium text-sm text-foreground">Belum Ada Material yang Membutuhkan Alokasi</p>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
@@ -975,7 +1069,7 @@ export default function CabangPemasanganPage() {
           ) : (
             <div className="grid gap-3">
               {readyForAllocTrackings.map((track) => (
-                <Card key={track.id} className="p-4 shadow-sm border-0 bg-card hover:bg-muted/30 transition-colors">
+                <Card key={track.id} className="p-4 shadow-[var(--surface-shadow)] border-0 bg-card hover:bg-muted/30 transition-colors">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
@@ -1024,7 +1118,7 @@ export default function CabangPemasanganPage() {
               <Skeleton className="h-20 w-full rounded-xl" />
             </div>
           ) : pendingEvidenceAllocations.length === 0 ? (
-            <Card className="border-dashed p-8 text-center bg-muted/20">
+            <Card className="border-dashed p-8 text-center bg-muted/60">
               <Camera className="w-10 h-10 mx-auto text-muted-foreground/30 mb-2" />
               <p className="font-medium text-sm text-foreground">Tidak Ada Alokasi yang Menunggu Foto</p>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
@@ -1041,7 +1135,7 @@ export default function CabangPemasanganPage() {
                 return (
                   <Card
                     key={alloc.allocationId}
-                    className="p-4 shadow-sm border-0 bg-card hover:bg-muted/30 transition-all flex flex-col justify-between"
+                    className="p-4 shadow-[var(--surface-shadow)] border-0 bg-card hover:bg-muted/30 transition-all flex flex-col justify-between"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -1097,7 +1191,7 @@ export default function CabangPemasanganPage() {
           </div>
 
           {completedAllocations.length === 0 ? (
-            <Card className="border-dashed p-8 text-center bg-muted/20">
+            <Card className="border-dashed p-8 text-center bg-muted/60">
               <ShieldCheck className="w-10 h-10 mx-auto text-muted-foreground/30 mb-2" />
               <p className="font-medium text-sm text-foreground">Belum Ada Bukti yang Terkirim</p>
             </Card>
@@ -1106,7 +1200,7 @@ export default function CabangPemasanganPage() {
               {completedAllocations.map((alloc) => {
                 const isVerified = alloc.status === "VERIFIED";
                 return (
-                  <Card key={alloc.allocationId} className="p-4 shadow-sm border-0 bg-card">
+                  <Card key={alloc.allocationId} className="p-4 shadow-[var(--surface-shadow)] border-0 bg-card">
                     <div className="flex items-center justify-between">
                       <div className="space-y-0.5">
                         <div className="font-semibold text-sm text-foreground">{alloc.itemName}</div>
@@ -1145,7 +1239,7 @@ export default function CabangPemasanganPage() {
 
           {selectedTrackingForAlloc && (
             <div className="space-y-4 py-2">
-              <div className="p-3 rounded-xl bg-muted/40 space-y-1">
+              <div className="p-3 rounded-xl bg-muted/60 space-y-1">
                 <p className="text-xs text-muted-foreground">Material Terpilih:</p>
                 <p className="font-semibold text-sm text-foreground">{selectedTrackingForAlloc.itemName}</p>
                 <div className="flex items-center justify-between text-xs pt-1 text-muted-foreground">
@@ -1164,7 +1258,7 @@ export default function CabangPemasanganPage() {
                   max={selectedTrackingForAlloc.remainingQuantity}
                   value={allocQuantity}
                   onChange={(e) => setAllocQuantity(e.target.value)}
-                  className="font-mono text-sm"
+                  className="font-mono"
                 />
               </div>
 
@@ -1188,13 +1282,13 @@ export default function CabangPemasanganPage() {
                     placeholder="Latitude (Contoh: -8.584)"
                     value={plannedLat}
                     onChange={(e) => setPlannedLat(e.target.value)}
-                    className="font-mono text-xs"
+                    className="font-mono"
                   />
                   <Input
                     placeholder="Longitude (Contoh: 116.109)"
                     value={plannedLon}
                     onChange={(e) => setPlannedLon(e.target.value)}
-                    className="font-mono text-xs"
+                    className="font-mono"
                   />
                 </div>
               </div>
@@ -1218,6 +1312,7 @@ export default function CabangPemasanganPage() {
       {/* ─── LIVE CAMERA STUDIO & DRAFT PERSISTENCE MODAL (CLEAN & MINIMALIST) ─── */}
       <Dialog open={cameraModalOpen} onOpenChange={(o) => !o && closeCameraModal()}>
         <DialogContent className="max-w-2xl p-0 overflow-hidden border-0 shadow-2xl bg-neutral-950 text-neutral-100 rounded-2xl md:rounded-3xl max-h-[94vh] flex flex-col w-[96vw]">
+          <DialogTitle className="sr-only">Foto bukti pemasangan</DialogTitle>
           {/* Header Bar */}
           <div className="p-4 pb-2 bg-neutral-900/60 shrink-0 space-y-3">
             <div className="flex items-center justify-between">
@@ -1433,6 +1528,7 @@ export default function CabangPemasanganPage() {
                       type="button"
                       onClick={() => handleCapture(photoStage)}
                       disabled={!cameraStreaming}
+                      aria-label={photoStage === "BEFORE" ? "Ambil foto sebelum pemasangan" : "Ambil foto sesudah pemasangan"}
                       className={`w-16 h-16 rounded-full border-2 border-white/80 p-1 flex items-center justify-center transition-all ${
                         cameraStreaming
                           ? "opacity-100 hover:scale-105 active:scale-90"
@@ -1602,6 +1698,32 @@ export default function CabangPemasanganPage() {
                   </div>
                 </div>
 
+                {/* Jumlah benar-benar terpasang — selisih wajib retur */}
+                <div className="p-3.5 rounded-2xl bg-neutral-900 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold text-white flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5 text-neutral-400" />
+                      Jumlah Terpasang
+                    </Label>
+                    <span className="text-[10px] text-neutral-400">dari {selectedAllocation?.quantity ?? 0} dialokasikan</span>
+                  </div>
+                  <Input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={selectedAllocation?.quantity ?? 0}
+                    placeholder={`0 - ${selectedAllocation?.quantity ?? 0}`}
+                    value={installedQty}
+                    onChange={(e) => setInstalledQty(e.target.value)}
+                    className="text-xs h-9 bg-neutral-950 border-0 text-white placeholder:text-neutral-500 rounded-xl"
+                  />
+                  {selectedAllocation && installedQty !== "" && parseInt(installedQty) < selectedAllocation.quantity && (
+                    <p className="text-[11px] text-amber-400">
+                      Selisih {selectedAllocation.quantity - (parseInt(installedQty) || 0)} unit wajib diretur ke gudang dalam 7 hari setelah diverifikasi.
+                    </p>
+                  )}
+                </div>
+
                 {/* Petugas / Teknisi yang Mengerjakan */}
                 <div className="p-3.5 rounded-2xl bg-neutral-900 space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -1689,6 +1811,7 @@ export default function CabangPemasanganPage() {
       {/* ─── IMAGE ZOOM PREVIEW LIGHTBOX ─── */}
       <Dialog open={!!zoomPhoto} onOpenChange={(o) => !o && setZoomPhoto(null)}>
         <DialogContent className="max-w-3xl p-0 overflow-hidden bg-black border-0 rounded-2xl">
+          <DialogTitle className="sr-only">Pratinjau foto bukti</DialogTitle>
           <div className="p-3 bg-neutral-900 flex items-center justify-between text-white text-xs">
             <span>{zoomPhoto?.title}</span>
             <Button

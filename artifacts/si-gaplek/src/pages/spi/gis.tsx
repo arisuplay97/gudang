@@ -62,6 +62,16 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import {
+  Cube as PhCube,
+  Gauge as PhGauge,
+  Nut as PhNut,
+  Pipe as PhPipe,
+  SteeringWheel as PhSteeringWheel,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { toast } from "sonner";
@@ -84,11 +94,80 @@ const GIS_CARTOGRAPHY_CSS = `
 }
 .leaflet-tooltip {
   background: rgba(255, 255, 255, 0.98) !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 10px !important;
+  border: none !important;
+  border-radius: 14px !important;
   color: #0f172a !important;
-  padding: 6px 10px !important;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12) !important;
+  padding: 8px 12px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 12px 32px -8px rgba(15, 23, 42, 0.28) !important;
+}
+.gis-pin {
+  position: relative;
+  width: 38px;
+  height: 46px;
+  cursor: pointer;
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.3)) drop-shadow(0 7px 9px rgba(15, 23, 42, 0.26));
+}
+.gis-pin:hover { transform: translateY(-2px) scale(1.08); }
+.gis-pin.is-selected { transform: scale(1.24); }
+/* Leaflet memberi z-index 200 ke semua svg di dalam pane; netralkan agar glyph tampil di atas badan pin. */
+.leaflet-pane .gis-pin svg { z-index: auto; }
+.gis-pin-body { position: absolute; inset: 0; display: block; }
+.gis-pin-core {
+  position: absolute;
+  top: 4px;
+  left: 4.5px;
+  width: 29px;
+  height: 29px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  z-index: 1;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--pin) 78%, #fff) 0%, var(--pin) 46%, var(--pin-dark) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 5px rgba(15, 23, 42, 0.16);
+}
+.gis-pin-core svg { width: 17px; height: 17px; display: block; }
+.gis-pin-halo {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 30px;
+  height: 18px;
+  margin-left: -15px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--pin) 55%, transparent);
+  animation: gis-pin-halo 1.8s ease-out infinite;
+}
+@keyframes gis-pin-halo {
+  0% { transform: scale(0.35); opacity: 0.85; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.gis-pin-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  z-index: 2;
+  background: #0f172a;
+  box-shadow: 0 0 0 2px #fff;
+}
+.gis-pin-badge.is-alert { background: #e11d48; }
+@media (prefers-reduced-motion: reduce) {
+  .gis-pin, .gis-pin-halo { transition: none; animation: none; }
 }
 .leaflet-tooltip-top:before {
   border-top-color: rgba(255, 255, 255, 0.98) !important;
@@ -105,52 +184,20 @@ export function getAccessoryCategory(
   const cat = (categoryName || "").toLowerCase();
   const name = (itemName || "").toLowerCase();
 
-  if (
-    cat.includes("valve") ||
-    name.includes("valve") ||
-    name.includes("kran") ||
-    name.includes("katup") ||
-    name.includes("stop kran")
-  ) {
-    return "valve";
-  }
+  const nameHas = (...words: string[]) => words.some((w) => name.includes(w));
 
-  if (
-    cat.includes("aksesoris") ||
-    cat.includes("fitting") ||
-    name.includes("tee") ||
-    name.includes("elbow") ||
-    name.includes("bend") ||
-    name.includes("reducer") ||
-    name.includes("clamp") ||
-    name.includes("saddle") ||
-    name.includes("socket") ||
-    name.includes("flange") ||
-    name.includes("dop") ||
-    name.includes("nipple")
-  ) {
+  if (cat.includes("valve") || nameHas("valve", "kran", "katup")) return "valve";
+
+  // Nama material lebih spesifik daripada kategori gabungan seperti "Pipa & Fitting".
+  if (nameHas("tee", "elbow", "bend", "reducer", "clamp", "saddle", "socket", "flange", "dop", "nipple")) {
     return "fitting";
   }
+  if (nameHas("pipa", "hdpe", "pvc", "gipt")) return "pipa";
+  if (nameHas("meter air", "water meter", "flow meter")) return "meter";
 
-  if (
-    cat.includes("pipa") ||
-    name.includes("pipa") ||
-    name.includes("hdpe") ||
-    name.includes("pvc") ||
-    name.includes("gipt")
-  ) {
-    return "pipa";
-  }
-
-  if (
-    cat.includes("meter") ||
-    cat.includes("alat ukur") ||
-    name.includes("meter") ||
-    name.includes("flow meter") ||
-    name.includes("water meter")
-  ) {
-    return "meter";
-  }
+  if (cat.includes("aksesoris") || cat.includes("fitting")) return "fitting";
+  if (cat.includes("pipa")) return "pipa";
+  if (cat.includes("meter") || cat.includes("alat ukur") || nameHas("meter")) return "meter";
 
   return "other";
 }
@@ -163,6 +210,7 @@ export const CATEGORY_CONFIG: Record<
     color: string;
     borderHex: string;
     badgeClass: string;
+    Icon: PhosphorIcon;
   }
 > = {
   valve: {
@@ -171,6 +219,7 @@ export const CATEGORY_CONFIG: Record<
     color: "#2563eb",
     borderHex: "#1d4ed8",
     badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
+    Icon: PhSteeringWheel,
   },
   pipa: {
     label: "Pipa (HDPE / PVC)",
@@ -178,6 +227,7 @@ export const CATEGORY_CONFIG: Record<
     color: "#059669",
     borderHex: "#047857",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    Icon: PhPipe,
   },
   meter: {
     label: "Meter Air",
@@ -185,6 +235,7 @@ export const CATEGORY_CONFIG: Record<
     color: "#d97706",
     borderHex: "#b45309",
     badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
+    Icon: PhGauge,
   },
   fitting: {
     label: "Aksesoris & Fitting",
@@ -192,6 +243,7 @@ export const CATEGORY_CONFIG: Record<
     color: "#7c3aed",
     borderHex: "#6d28d9",
     badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+    Icon: PhNut,
   },
   other: {
     label: "Material Lainnya",
@@ -199,6 +251,7 @@ export const CATEGORY_CONFIG: Record<
     color: "#0284c7",
     borderHex: "#0369a1",
     badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+    Icon: PhCube,
   },
 };
 
@@ -347,7 +400,26 @@ const BASEMAP_CONFIGS: Record<
   },
 };
 
-/* ─── High-Visibility Crisp Ring-Dot Marker (Matches Legend, No Giant Pulse Blob) ─── */
+/* ─── Pin marker: warna + glyph berbeda per kategori aksesoris ─── */
+const CATEGORY_KEYS = Object.keys(CATEGORY_CONFIG) as AccessoryCategory[];
+
+// Glyph dirender sekali ke string SVG statis (tanpa data pengguna) untuk dipakai di L.divIcon.
+const CATEGORY_GLYPH_SVG = Object.fromEntries(
+  CATEGORY_KEYS.map((key) => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const Glyph = CATEGORY_CONFIG[key].Icon;
+    flushSync(() => root.render(<Glyph weight="fill" />));
+    const svg = host.innerHTML;
+    root.unmount();
+    return [key, svg];
+  })
+) as Record<AccessoryCategory, string>;
+
+const PIN_BODY_SVG = `<svg class="gis-pin-body" width="38" height="46" viewBox="0 0 38 46" aria-hidden="true"><path fill="#fff" d="M19 1C9.06 1 1 8.9 1 18.65c0 8.5 5.9 14.1 11 18.2 2.5 2 4.7 4.4 5.8 7.4.4 1 2 1 2.4 0 1.1-3 3.3-5.4 5.8-7.4 5.1-4.1 11-9.7 11-18.2C37 8.9 28.94 1 19 1z"/></svg>`;
+
+const pinIconCache = new Map<string, L.DivIcon>();
+
 function createCategoryDotIcon({
   category,
   isMismatch,
@@ -363,80 +435,48 @@ function createCategoryDotIcon({
   clusterTotal: number;
   clusterIndex: number;
 }) {
-  const conf = CATEGORY_CONFIG[category];
   const hasAnomaly = isMismatch || Boolean(isCrossDistrict);
-  const mainColor = hasAnomaly ? "#e11d48" : conf.color;
   const isMulti = clusterTotal > 1;
+  const badgeNumber = isMulti ? Math.trunc(Number(clusterIndex)) + 1 : 0;
+  const cacheKey = `${category}|${hasAnomaly ? 1 : 0}|${isSelected ? 1 : 0}|${badgeNumber}`;
+  const cached = pinIconCache.get(cacheKey);
+  if (cached) return cached;
 
-  if (isSelected) {
-    // Clean, clearly visible selected ring-dot (No giant animate-ping blob!)
-    return L.divIcon({
-      className: "gis-vector-node",
-      html: `
-        <div class="relative flex items-center justify-center w-8 h-8 cursor-pointer pointer-events-auto">
-          <span class="absolute inline-flex w-7 h-7 rounded-full" style="background-color: ${mainColor}28; border: 1.5px solid ${mainColor};"></span>
-          <span class="relative inline-flex items-center justify-center w-5 h-5 rounded-full bg-white shadow-md" style="border: 3px solid ${mainColor};">
-            <span class="w-2 h-2 rounded-full" style="background-color: ${mainColor};"></span>
-          </span>
-          ${
-            isMulti
-              ? `<span class="absolute -top-1 -right-1 bg-slate-900 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-xs z-20">${clusterIndex + 1}</span>`
-              : ""
-          }
-        </div>
-      `,
-      iconSize: [32, 32],
-      iconAnchor: [16, 16],
-      popupAnchor: [0, -16],
-    });
-  }
+  const conf = CATEGORY_CONFIG[category];
+  const color = hasAnomaly ? "#e11d48" : conf.color;
+  const colorDark = hasAnomaly ? "#be123c" : conf.borderHex;
+  const badge = isMulti
+    ? `<span class="gis-pin-badge${hasAnomaly ? " is-alert" : ""}">${badgeNumber}</span>`
+    : hasAnomaly
+    ? `<span class="gis-pin-badge is-alert">!</span>`
+    : "";
 
-  // Crisp, high-visibility ring-dot (18px white circle with 2.5px colored ring + 7px inner core)
-  return L.divIcon({
+  const icon = L.divIcon({
     className: "gis-vector-node",
-    html: `
-      <div class="relative flex items-center justify-center w-7 h-7 cursor-pointer group pointer-events-auto">
-        <span class="relative inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-white shadow-md transition-transform duration-150 group-hover:scale-115" style="border: 2.5px solid ${mainColor}; box-shadow: 0 2px 5px rgba(0,0,0,0.35);">
-          <span class="w-[7px] h-[7px] rounded-full" style="background-color: ${mainColor};"></span>
-        </span>
-        ${
-          hasAnomaly && !isMulti
-            ? `<span class="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black rounded-full w-3.5 h-3.5 flex items-center justify-center border border-white shadow-xs z-10">!</span>`
-            : ""
-        }
-        ${
-          isMulti
-            ? `<span class="absolute -top-0.5 -right-0.5 bg-slate-800 text-white text-[8px] font-bold rounded-full w-3.5 h-3.5 flex items-center justify-center border border-white shadow-xs z-10">${clusterIndex + 1}</span>`
-            : ""
-        }
-      </div>
-    `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
+    html: `<div class="gis-pin${isSelected ? " is-selected" : ""}" style="--pin:${color};--pin-dark:${colorDark}">${
+      isSelected ? `<span class="gis-pin-halo"></span>` : ""
+    }${PIN_BODY_SVG}<span class="gis-pin-core">${CATEGORY_GLYPH_SVG[category]}</span>${badge}</div>`,
+    iconSize: [38, 46],
+    iconAnchor: [19, 45],
+    popupAnchor: [0, -44],
+    tooltipAnchor: [0, -44],
   });
+  pinIconCache.set(cacheKey, icon);
+  return icon;
 }
 
 const plannedLocationDotIcon = L.divIcon({
   className: "gis-vector-node",
-  html: `
-    <div class="relative flex items-center justify-center w-5 h-5">
-      <span class="inline-flex rounded-full w-3 h-3 bg-amber-500 border-2 border-dashed border-amber-900 shadow-xs"></span>
-    </div>
-  `,
-  iconSize: [20, 20],
-  iconAnchor: [10, 10],
+  html: `<div style="width:22px;height:22px;display:flex;align-items:center;justify-content:center;"><span style="width:14px;height:14px;border-radius:9999px;background:#fff;box-shadow:0 0 0 3px #f59e0b,0 3px 8px rgba(15,23,42,0.35);display:flex;align-items:center;justify-content:center;"><span style="width:5px;height:5px;border-radius:9999px;background:#f59e0b;"></span></span></div>`,
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
 });
 
 const trueGpsAnchorIcon = L.divIcon({
   className: "gis-vector-node",
-  html: `
-    <div style="width:10px;height:10px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-      <span style="width:5px;height:5px;border-radius:9999px;background:#475569;border:1.5px solid #ffffff;box-shadow:0 1px 2px rgba(0,0,0,0.4);"></span>
-    </div>
-  `,
-  iconSize: [10, 10],
-  iconAnchor: [5, 5],
+  html: `<div style="width:12px;height:12px;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="width:6px;height:6px;border-radius:9999px;background:#334155;box-shadow:0 0 0 2px #fff,0 1px 3px rgba(15,23,42,0.45);"></span></div>`,
+  iconSize: [12, 12],
+  iconAnchor: [6, 6],
 });
 
 /* ─── Map Telemetry & Controller Hook ─── */
@@ -766,7 +806,7 @@ export default function SpiGisPage() {
           isDisplaced: false,
         });
       } else {
-        const radiusPx = Math.min(44, Math.max(28, 22 + total * 5));
+        const radiusPx = Math.min(64, Math.max(34, 24 + total * 6));
         const offsetDeg = radiusPx * degPerPixel;
 
         c.features.forEach((f, idx) => {
@@ -968,7 +1008,7 @@ FROM pdam_material_gis;`;
       <style>{GIS_CARTOGRAPHY_CSS}</style>
 
       {/* ─── Clean White GIS Command Bar ─── */}
-      <div className="bg-white dark:bg-card border border-border rounded-xl px-3.5 py-2.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+      <div className="bg-white dark:bg-card rounded-xl px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0 shadow-[var(--surface-shadow)]">
         {/* Left: Title & Status Filter Pills */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-2">
@@ -986,7 +1026,7 @@ FROM pdam_material_gis;`;
           <div className="h-4 w-[1px] bg-slate-200 hidden sm:block" />
 
           {/* Clean Light Segmented Status Filter */}
-          <div className="flex items-center bg-slate-100 dark:bg-muted p-0.5 rounded-lg border border-border text-xs">
+          <div className="flex items-center bg-slate-100 dark:bg-muted p-0.5 rounded-lg text-xs">
             <button
               type="button"
               onClick={() => setSelectedStatus("ALL")}
@@ -1141,15 +1181,15 @@ FROM pdam_material_gis;`;
       {/* ─── Map Workspace Container ─── */}
       <div
         ref={mapWrapperRef}
-        className={`flex-1 overflow-hidden border border-border shadow-xs relative bg-slate-100 flex ${
-          isMapFullscreen ? "h-screen w-screen rounded-none z-[9999]" : "rounded-xl"
-        }`}
+        className={`flex-1 overflow-hidden shadow-xs relative bg-slate-100 flex ${
+ isMapFullscreen ?"h-screen w-screen rounded-none z-[9999]":"rounded-xl"
+ }`}
       >
         {/* ─── Map Canvas ─── */}
         <div className="relative flex-1 h-full min-w-0 overflow-hidden">
           {isLoading && (
             <div className="absolute inset-0 z-[1000] bg-white/70 flex items-center justify-center backdrop-blur-xs">
-              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-border shadow-md text-slate-700 text-xs font-medium">
+              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white shadow-md text-slate-700 text-xs font-medium">
                 <Loader2 className="w-4 h-4 animate-spin text-primary" />
                 <span>Memuat data geospasial Lombok Tengah...</span>
               </div>
@@ -1158,7 +1198,7 @@ FROM pdam_material_gis;`;
 
           {filteredFeatures.length === 0 && !isLoading && (
             <div className="absolute inset-0 z-[500] pointer-events-none flex items-center justify-center">
-              <div className="bg-white border border-border rounded-xl p-5 shadow-lg max-w-xs text-center pointer-events-auto">
+              <div className="bg-white rounded-xl p-5 shadow-lg max-w-xs text-center pointer-events-auto">
                 <MapPin className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-sm font-semibold text-slate-800">
                   Tidak Ada Titik yang Cocok
@@ -1302,9 +1342,9 @@ FROM pdam_material_gis;`;
                     </>
                   )}
 
-                  {/* High-Visibility Ring-Dot Marker */}
                   <Marker
                     position={displayLatLng}
+                    zIndexOffset={isSelected ? 1000 : 0}
                     icon={createCategoryDotIcon({
                       category,
                       isMismatch,
@@ -1321,7 +1361,7 @@ FROM pdam_material_gis;`;
                       },
                     }}
                   >
-                    <Tooltip direction="top" offset={[0, -14]}>
+                    <Tooltip direction="top" offset={[0, -2]}>
                       <div className="space-y-0.5 min-w-[140px]">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
@@ -1366,7 +1406,7 @@ FROM pdam_material_gis;`;
           </MapContainer>
 
           {/* ─── Top-Right: Clean White Basemap Switcher (No API Key Required) ─── */}
-          <div className="absolute top-3 right-3 z-[400] flex items-center bg-white/95 dark:bg-card/95 backdrop-blur-md p-1 rounded-xl border border-border shadow-md text-xs gap-1 flex-wrap">
+          <div className="absolute top-3 right-3 z-[400] flex items-center bg-white/95 dark:bg-card/95 backdrop-blur-md p-1 rounded-xl shadow-md text-xs gap-1 flex-wrap">
             {(
               [
                 "esri_hybrid",
@@ -1397,7 +1437,7 @@ FROM pdam_material_gis;`;
           </div>
 
           {/* ─── Bottom-Left: Clean White Legenda GIS Card (Restored Light Style) ─── */}
-          <div className="absolute bottom-3 left-3 z-[400] w-64 bg-white/95 dark:bg-card/95 text-slate-800 dark:text-foreground backdrop-blur-md rounded-xl border border-border shadow-lg text-xs overflow-hidden">
+          <div className="absolute bottom-3 left-3 z-[400] w-64 bg-white/95 dark:bg-card/95 text-slate-800 dark:text-foreground backdrop-blur-md rounded-xl shadow-lg text-xs overflow-hidden">
             <button
               type="button"
               onClick={() => setLegendCollapsed(!legendCollapsed)}
@@ -1425,8 +1465,9 @@ FROM pdam_material_gis;`;
                   <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block px-1">
                     Kategori Aksesoris
                   </span>
-                  {(["valve", "pipa", "meter", "fitting"] as AccessoryCategory[]).map(
-                    (catKey) => {
+                  {(["valve", "pipa", "meter", "fitting", "other"] as AccessoryCategory[])
+                    .filter((catKey) => catKey !== "other" || categoryCounts.other > 0)
+                    .map((catKey) => {
                       const conf = CATEGORY_CONFIG[catKey];
                       const count = categoryCounts[catKey] || 0;
                       const isCatActive = selectedCategory === catKey;
@@ -1441,21 +1482,18 @@ FROM pdam_material_gis;`;
                           }
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg transition-all text-left ${
                             isCatActive
-                              ? "bg-primary/10 text-primary font-semibold ring-1 ring-primary/30"
+                              ? "bg-primary/10 text-primary font-semibold"
                               : "hover:bg-slate-100 text-slate-700 dark:text-foreground"
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span
-                              className="relative inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-white shadow-2xs shrink-0"
-                              style={{ border: `2px solid ${conf.color}` }}
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
+                              style={{ background: `linear-gradient(150deg, ${conf.color}, ${conf.borderHex})` }}
                             >
-                              <span
-                                className="w-1.5 h-1.5 rounded-full"
-                                style={{ backgroundColor: conf.color }}
-                              />
+                              <conf.Icon weight="fill" className="h-3.5 w-3.5" />
                             </span>
-                            <span className="text-[11px] truncate">{conf.label}</span>
+                            <span className="text-[11.5px] truncate">{conf.label}</span>
                           </div>
                           <span className="text-[11px] font-mono text-slate-500 ml-1">
                             {count}
@@ -1471,13 +1509,13 @@ FROM pdam_material_gis;`;
                     Status &amp; Simbol
                   </span>
                   <div className="flex items-center gap-2 px-1">
-                    <span className="w-3 h-3 rounded-full bg-rose-600 border border-white shadow-2xs shrink-0" />
+                    <span className="w-3 h-3 rounded-full bg-rose-600 shadow-2xs shrink-0" />
                     <span className="text-slate-700 dark:text-foreground">
                       Anomali Lokasi ({anomalyCount})
                     </span>
                   </div>
                   <div className="flex items-center gap-2 px-1">
-                    <span className="w-3.5 h-3.5 rounded-full bg-slate-800 text-white text-[8px] font-bold flex items-center justify-center border border-white shrink-0">
+                    <span className="w-3.5 h-3.5 rounded-full bg-slate-800 text-white text-[8px] font-bold flex items-center justify-center shrink-0">
                       2
                     </span>
                     <span className="text-slate-600 dark:text-muted-foreground">
@@ -1496,7 +1534,7 @@ FROM pdam_material_gis;`;
           </div>
 
           {/* ─── Bottom-Right: Clean White Coordinate Readout Bar ─── */}
-          <div className="hidden sm:flex absolute bottom-3 right-3 z-[400] items-center gap-2 bg-white/95 dark:bg-card/95 text-slate-700 dark:text-foreground backdrop-blur-md px-3 py-1.5 rounded-lg border border-border text-[11px] font-mono shadow-md pointer-events-none">
+          <div className="hidden sm:flex absolute bottom-3 right-3 z-[400] items-center gap-2 bg-white/95 dark:bg-card/95 text-slate-700 dark:text-foreground backdrop-blur-md px-3 py-1.5 rounded-lg text-[11px] font-mono shadow-md pointer-events-none">
             <span>
               {cursorCoords
                 ? `${cursorCoords[0].toFixed(6)}, ${cursorCoords[1].toFixed(6)}`
@@ -1617,11 +1655,11 @@ FROM pdam_material_gis;`;
                             item.geometry.coordinates[0],
                           ]);
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shrink-0 border transition-all ${
-                          isCurrent
-                            ? "bg-primary text-primary-foreground border-primary font-semibold shadow-2xs"
-                            : "bg-white border-border text-slate-600 hover:text-slate-900"
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-all ${
+ isCurrent
+ ?"bg-primary text-primary-foreground font-semibold shadow-2xs"
+ :"bg-white text-slate-600 hover:text-slate-900"
+ }`}
                       >
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
@@ -1648,7 +1686,7 @@ FROM pdam_material_gis;`;
                   </span>
                   {selectedFeature.properties.photoBeforeUrl &&
                     selectedFeature.properties.photoAfterUrl && (
-                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-border text-[11px]">
+                      <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px]">
                         <button
                           type="button"
                           onClick={() => setActivePhotoTab("after")}
@@ -1685,7 +1723,7 @@ FROM pdam_material_gis;`;
 
                   return displayPhotoUrl ? (
                     <div
-                      className="relative rounded-xl overflow-hidden border border-border group cursor-pointer aspect-[16/10] bg-slate-100"
+                      className="relative rounded-xl overflow-hidden group cursor-pointer aspect-[16/10] bg-slate-100"
                       onClick={() => setPreviewPhoto(displayPhotoUrl)}
                     >
                       <img
@@ -1760,7 +1798,7 @@ FROM pdam_material_gis;`;
                   Informasi Teknis &amp; Lokasi
                 </span>
 
-                <div className="border border-border rounded-xl divide-y divide-slate-100 dark:divide-border bg-white dark:bg-background text-xs overflow-hidden">
+                <div className="rounded-xl divide-y divide-slate-100 dark:divide-border bg-white dark:bg-background text-xs overflow-hidden shadow-[var(--surface-shadow)]">
                   <div className="grid grid-cols-[115px_1fr] px-3 py-2 items-center">
                     <span className="text-slate-500">Cabang</span>
                     <span className="font-semibold text-slate-900 dark:text-foreground text-right truncate">
@@ -1903,11 +1941,11 @@ FROM pdam_material_gis;`;
         {streetViewFeature && (
           <div className="fixed inset-0 z-[3000] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 md:p-6">
             <div
-              className={`relative bg-white dark:bg-card rounded-xl border border-border shadow-2xl flex flex-col overflow-hidden ${
-                isStreetViewFullscreen
-                  ? "w-full h-full rounded-none"
-                  : "w-full max-w-5xl h-[86vh]"
-              }`}
+              className={`relative bg-white dark:bg-card rounded-xl shadow-2xl flex flex-col overflow-hidden ${
+ isStreetViewFullscreen
+ ?"w-full h-full rounded-none"
+ :"w-full max-w-5xl h-[86vh]"
+ }`}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-4 py-3 bg-slate-50 dark:bg-muted/40 border-b border-border flex items-center justify-between gap-3 shrink-0">
@@ -1916,7 +1954,7 @@ FROM pdam_material_gis;`;
                     <h2 className="text-sm font-bold text-slate-900 dark:text-foreground">
                       Street View 360&deg; Panorama
                     </h2>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white border border-border text-slate-600">
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white text-slate-600 shadow-[var(--surface-shadow)]">
                       {streetViewFeature.geometry.coordinates[1].toFixed(6)},{" "}
                       {streetViewFeature.geometry.coordinates[0].toFixed(6)}
                     </span>
@@ -1928,7 +1966,7 @@ FROM pdam_material_gis;`;
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-border text-xs">
+                  <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg text-xs">
                     <button
                       type="button"
                       onClick={() => setStreetViewMode("pano")}
@@ -2020,7 +2058,7 @@ FROM pdam_material_gis;`;
             onClick={() => setPreviewPhoto(null)}
           >
             <div
-              className="relative max-w-3xl max-h-[85vh] rounded-xl overflow-hidden shadow-2xl bg-white border border-border"
+              className="relative max-w-3xl max-h-[85vh] rounded-xl overflow-hidden shadow-2xl bg-white"
               onClick={(e) => e.stopPropagation()}
             >
               <img
@@ -2043,9 +2081,9 @@ FROM pdam_material_gis;`;
         {/* ─── Dialog Integrasi QGIS & Server Database PostGIS ─── */}
         <Dialog open={qgisDialogOpen} onOpenChange={setQgisDialogOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
-            <DialogHeader className="p-4 border-b border-border bg-muted/20">
+            <DialogHeader className="p-4 border-b border-border bg-muted/60">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-sky-50 border border-sky-200 text-sky-600">
+                <div className="p-2 rounded-lg bg-sky-50 text-sky-600">
                   <Database className="w-4 h-4" />
                 </div>
                 <div>
@@ -2084,7 +2122,7 @@ FROM pdam_material_gis;`;
                 value="server"
                 className="flex-1 overflow-y-auto p-4 space-y-3.5 m-0 text-xs"
               >
-                <div className="p-3 rounded-lg border border-border bg-muted/20 flex items-center justify-between gap-3">
+                <div className="p-3 rounded-lg bg-muted/60 flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <p className="font-semibold text-foreground text-xs">
                       Gunakan Endpoint Server GIS Eksternal
@@ -2110,7 +2148,7 @@ FROM pdam_material_gis;`;
                         setTempExtConfig({ ...tempExtConfig, serverType: val })
                       }
                     >
-                      <SelectTrigger className="h-8 text-xs">
+                      <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -2135,7 +2173,7 @@ FROM pdam_material_gis;`;
                       onChange={(e) =>
                         setTempExtConfig({ ...tempExtConfig, serverUrl: e.target.value })
                       }
-                      className="h-8 text-xs font-mono"
+                      className="font-mono"
                     />
                   </div>
 
@@ -2149,7 +2187,7 @@ FROM pdam_material_gis;`;
                       onChange={(e) =>
                         setTempExtConfig({ ...tempExtConfig, apiKey: e.target.value })
                       }
-                      className="h-8 text-xs font-mono"
+                      className="font-mono"
                     />
                   </div>
 
@@ -2177,11 +2215,11 @@ FROM pdam_material_gis;`;
 
                     {pingStatus.message && (
                       <div
-                        className={`p-2.5 rounded-lg border text-xs flex items-start gap-2 ${
-                          pingStatus.success
-                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                            : "bg-rose-50 border-rose-200 text-rose-800"
-                        }`}
+                        className={`p-2.5 rounded-lg text-xs flex items-start gap-2 ${
+ pingStatus.success
+ ?"bg-emerald-50 text-emerald-800"
+ :"bg-rose-50 text-rose-800"
+ }`}
                       >
                         {pingStatus.success ? (
                           <Wifi className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -2199,7 +2237,7 @@ FROM pdam_material_gis;`;
                 value="qgis"
                 className="flex-1 overflow-y-auto p-4 space-y-3 m-0 text-xs"
               >
-                <div className="p-3 rounded-lg border border-border bg-muted/20 space-y-2">
+                <div className="p-3 rounded-lg bg-muted/60 space-y-2">
                   <p className="font-semibold text-foreground text-xs">
                     Live GeoJSON Protocol Feed (QGIS Desktop)
                   </p>
@@ -2207,7 +2245,7 @@ FROM pdam_material_gis;`;
                     <Input
                       readOnly
                       value={qgisFeedUrl}
-                      className="h-8 text-[11px] font-mono bg-background"
+                      className="text-[11px] font-mono bg-background"
                     />
                     <Button
                       type="button"
@@ -2267,13 +2305,13 @@ FROM pdam_material_gis;`;
                     )}
                   </Button>
                 </div>
-                <div className="rounded-lg border border-border bg-slate-950 p-3 text-slate-100 font-mono text-[11px] overflow-x-auto max-h-64">
+                <div className="rounded-lg bg-slate-950 p-3 text-slate-100 font-mono text-[11px] overflow-x-auto max-h-64">
                   <pre>{POSTGIS_SQL_SCHEMA}</pre>
                 </div>
               </TabsContent>
             </Tabs>
 
-            <DialogFooter className="p-3 border-t border-border bg-muted/20 flex items-center justify-between">
+            <DialogFooter className="p-3 border-t border-border bg-muted/60 flex items-center justify-between">
               <span className="text-[11px] text-muted-foreground">
                 Status: {tempExtConfig.enabled ? "Server Eksternal Aktif" : "Database Lokal Aktif"}
               </span>
@@ -2281,7 +2319,6 @@ FROM pdam_material_gis;`;
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={() => setQgisDialogOpen(false)}
                   className="text-xs h-8"
                 >
@@ -2289,7 +2326,6 @@ FROM pdam_material_gis;`;
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
                   onClick={handleSaveExtConfig}
                   className="text-xs h-8"
                 >

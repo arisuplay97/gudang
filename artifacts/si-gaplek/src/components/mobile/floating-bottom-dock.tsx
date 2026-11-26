@@ -56,9 +56,36 @@ export function FloatingBottomDock({ onOpenQrPrint }: FloatingBottomDockProps) {
     ];
   }
 
+  const quickActions: { label: string; hint: string; icon: React.ElementType; run: () => void }[] = [
+    { label: "Catat Pasang", hint: "Bukti foto & teknisi", icon: Wrench, run: () => navigate("/cabang/pemasangan") },
+    { label: "Scan Terima SJ", hint: "Barang dari pusat", icon: ScanBarcode, run: () => navigate("/cabang/receive") },
+    { label: "Label Rak (QR)", hint: "Cetak kartu fisik", icon: QrCode, run: () => onOpenQrPrint?.() },
+    { label: "Retur Material", hint: "Kembalikan ke pusat", icon: RotateCcw, run: () => navigate("/transaksi/retur") },
+  ];
+
+  const renderItem = (it: (typeof navItems)[number]) => {
+    const isActive = it.href === "/" ? location === "/" : location.startsWith(it.href);
+    const Icon = it.icon;
+    return (
+      <button
+        key={it.href}
+        type="button"
+        onClick={() => navigate(it.href)}
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "flex h-[52px] flex-col items-center justify-center gap-[3px] rounded-xl text-[11.5px] select-none",
+          isActive ? "font-medium text-foreground" : "text-muted-foreground"
+        )}
+      >
+        <Icon className={cn("h-[21px] w-[21px]", isActive ? "stroke-[1.9] text-primary" : "stroke-[1.6]")} />
+        <span className="max-w-full truncate px-0.5">{it.label}</span>
+      </button>
+    );
+  };
+
   return (
     <>
-      {/* FAB Quick Action Backdrop & Sheet */}
+      {/* Lembar aksi cepat */}
       <AnimatePresence>
         {fabOpen && (
           <>
@@ -67,129 +94,73 @@ export function FloatingBottomDock({ onOpenQrPrint }: FloatingBottomDockProps) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setFabOpen(false)}
-              className="sm:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs"
+              className="sm:hidden fixed inset-0 z-50 bg-black/45"
             />
             <motion.div
-              initial={{ opacity: 0, y: 40, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 30, scale: 0.95 }}
-              transition={{ type: "spring", damping: 25, stiffness: 350 }}
-              className="sm:hidden fixed bottom-24 right-4 left-4 z-50 max-w-sm mx-auto bg-slate-900/95 dark:bg-slate-900/95 text-white border border-white/10 rounded-3xl p-4 shadow-2xl backdrop-blur-xl space-y-3"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="sm:hidden fixed inset-x-0 bottom-0 z-50 rounded-t-[20px] bg-card px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-foreground shadow-2xl"
             >
-              <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Aksi Cepat Lapangan
-                </span>
+              <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-muted" />
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-[15px] font-semibold tracking-tight">Aksi Cepat Lapangan</span>
                 <button
+                  type="button"
+                  aria-label="Tutup"
                   onClick={() => setFabOpen(false)}
-                  className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-slate-300 hover:text-white"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-muted text-muted-foreground"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  onClick={() => {
-                    setFabOpen(false);
-                    navigate("/cabang/pemasangan");
-                  }}
-                  className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-center"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
-                    <Wrench className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs font-semibold">Catat Pasang</span>
-                  <span className="text-[10px] text-slate-400">Bukti foto & teknisi</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setFabOpen(false);
-                    navigate("/cabang/receive");
-                  }}
-                  className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-center"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                    <ScanBarcode className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs font-semibold">Scan Terima SJ</span>
-                  <span className="text-[10px] text-slate-400">Barang dari pusat</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setFabOpen(false);
-                    if (onOpenQrPrint) onOpenQrPrint();
-                  }}
-                  className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-center"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                    <QrCode className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs font-semibold">Label Rak (QR)</span>
-                  <span className="text-[10px] text-slate-400">Cetak kartu fisik</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setFabOpen(false);
-                    navigate("/transaksi/retur");
-                  }}
-                  className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 transition-all text-center"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center">
-                    <RotateCcw className="w-5 h-5" />
-                  </div>
-                  <span className="text-xs font-semibold">Retur Material</span>
-                  <span className="text-[10px] text-slate-400">Kembalikan ke pusat</span>
-                </button>
+              <div className="grid grid-cols-2 gap-2">
+                {quickActions.map((a) => (
+                  <button
+                    key={a.label}
+                    type="button"
+                    onClick={() => {
+                      setFabOpen(false);
+                      a.run();
+                    }}
+                    className="flex items-center gap-3 rounded-xl bg-muted/70 p-3 text-left active:bg-muted"
+                  >
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-card text-foreground">
+                      <a.icon className="h-[19px] w-[19px] stroke-[1.6]" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-medium">{a.label}</span>
+                      <span className="block truncate text-[12px] text-muted-foreground">{a.hint}</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             </motion.div>
           </>
         )}
       </AnimatePresence>
 
-      {/* Floating Island Dock (Bottom of Screen) */}
-      <div className="sm:hidden fixed bottom-4 inset-x-0 z-40 flex items-center justify-center gap-2.5 px-4 pointer-events-none">
-        {/* Main Pill Dock */}
-        <nav className="pointer-events-auto bg-slate-950/90 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/15 text-white rounded-full p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.5)] flex items-center gap-1">
-          {navItems.map((it) => {
-            const isActive = it.href === "/" ? location === "/" : location.startsWith(it.href);
-            const Icon = it.icon;
-
-            return (
-              <button
-                key={it.href}
-                onClick={() => navigate(it.href)}
-                className={cn(
-                  "relative flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-all select-none",
-                  isActive
-                    ? "bg-white/15 text-white shadow-inner font-semibold"
-                    : "text-slate-400 hover:text-white"
-                )}
-              >
-                <Icon className={cn("w-4 h-4", isActive ? "stroke-[2.25] text-sky-400" : "stroke-[1.75]")} />
-                {isActive && (
-                  <span className="text-[11px] tracking-tight">{it.label}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Floating Quick Action Button (+) */}
+      {/* Navigasi bawah: selalu berlabel, tombol aksi di tengah */}
+      <nav
+        aria-label="Menu utama"
+        className="sm:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end bg-card px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-1px_0_hsl(var(--border))]"
+      >
+        {navItems.slice(0, 2).map(renderItem)}
         <button
+          type="button"
           onClick={() => setFabOpen(!fabOpen)}
           aria-label="Aksi Cepat"
-          className={cn(
-            "pointer-events-auto w-11 h-11 rounded-full bg-slate-950/95 dark:bg-slate-900/95 border border-white/20 text-white shadow-[0_12px_32px_rgba(0,0,0,0.5)] flex items-center justify-center transition-transform active:scale-90",
-            fabOpen ? "rotate-45 bg-rose-600 border-rose-500" : "hover:scale-105"
-          )}
+          aria-expanded={fabOpen}
+          className="flex h-[52px] flex-col items-center justify-end gap-[3px] pb-1 text-[11.5px] text-foreground select-none"
         >
-          <Plus className="w-5 h-5 stroke-[2.25]" />
+          <span className="-mt-[26px] grid h-[50px] w-[50px] place-items-center rounded-full bg-foreground text-background shadow-[0_0_0_4px_hsl(var(--card))] transition-transform active:scale-95">
+            <Plus className={cn("h-[22px] w-[22px] stroke-[1.9] transition-transform", fabOpen && "rotate-45")} />
+          </span>
+          <span>Aksi</span>
         </button>
-      </div>
+        {navItems.slice(2, 4).map(renderItem)}
+      </nav>
     </>
   );
 }

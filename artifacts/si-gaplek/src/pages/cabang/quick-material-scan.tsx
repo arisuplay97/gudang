@@ -128,13 +128,13 @@ export default function QuickMaterialScanPage() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => navigate("/")}
-              className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 border border-border flex items-center justify-center text-slate-700 dark:text-slate-300 hover:bg-slate-100 active:scale-95 transition-all shadow-2xs"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-slate-900 flex items-center justify-center text-slate-700 dark:text-slate-300 hover:bg-slate-100 active:scale-95 transition-all shadow-[var(--surface-shadow)]"
               title="Kembali ke Beranda"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <div>
-              <h1 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight leading-tight">
+              <h1 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight leading-tight">
                 Cek Sisa Fisik Aksesoris
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
@@ -170,9 +170,9 @@ export default function QuickMaterialScanPage() {
         {/* ── Scanner Active State (Camera + Manual Input) ── */}
         {scannerActive && !loading && (
           <div className="space-y-4 pt-1">
-            <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 border border-border shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
+            <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
               <div className="text-center space-y-1">
-                <div className="w-11 h-11 mx-auto rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-1 border border-blue-100 dark:border-blue-900/40">
+                <div className="w-11 h-11 mx-auto rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-1">
                   <Camera className="w-5 h-5" />
                 </div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -184,7 +184,7 @@ export default function QuickMaterialScanPage() {
               </div>
 
               {/* Camera Scanner Viewport with Embedded Engine */}
-              <div className="rounded-2xl overflow-hidden bg-black border border-slate-800 min-h-[220px] relative shadow-inner">
+              <div className="rounded-2xl overflow-hidden bg-black min-h-[220px] relative shadow-inner">
                 <BarcodeScanner
                   open={scannerActive}
                   onClose={() => {}}
@@ -226,7 +226,7 @@ export default function QuickMaterialScanPage() {
             </div>
 
             {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-center">
+              <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-center">
                 <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">{error}</p>
               </div>
             )}
@@ -236,8 +236,8 @@ export default function QuickMaterialScanPage() {
         {/* ── Loading State ── */}
         {loading && (
           <div className="space-y-3 pt-4">
-            <Skeleton className="h-48 w-full rounded-3xl bg-white dark:bg-slate-900 border border-border" />
-            <Skeleton className="h-28 w-full rounded-2xl bg-white dark:bg-slate-900 border border-border" />
+            <Skeleton className="h-48 w-full rounded-3xl bg-white dark:bg-slate-900 shadow-[var(--surface-shadow)]" />
+            <Skeleton className="h-28 w-full rounded-2xl bg-white dark:bg-slate-900 shadow-[var(--surface-shadow)]" />
           </div>
         )}
 
@@ -249,9 +249,9 @@ export default function QuickMaterialScanPage() {
             className="space-y-3.5"
           >
             {/* Main Physical Stock Card (Light Clean Executive Style) */}
-            <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 border border-border shadow-[0_4px_24px_rgba(0,0,0,0.04)] space-y-4">
+            <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 shadow-[0_4px_24px_rgba(0,0,0,0.04)] space-y-4">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800">
+                <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
                   {item.code}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 font-semibold">
@@ -261,7 +261,7 @@ export default function QuickMaterialScanPage() {
               </div>
 
               <div>
-                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
                   {item.name}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -270,13 +270,13 @@ export default function QuickMaterialScanPage() {
               </div>
 
               {/* Physical Stock Counter Box */}
-              <div className="p-4.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-border flex items-center justify-between">
+              <div className="p-4.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
                     Sisa Fisik di Rak Cabang
                   </span>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="font-mono text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white">
+                    <span className="font-mono text-3xl sm:text-4xl font-semibold text-slate-900 dark:text-white">
                       {formatNumber(stock?.quantity ?? 0)}
                     </span>
                     <span className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
@@ -287,19 +287,19 @@ export default function QuickMaterialScanPage() {
 
                 <div>
                   {isSafe && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
                       Stok Aman
                     </span>
                   )}
                   {isLow && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400">
                       <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
                       Stok Menipis
                     </span>
                   )}
                   {isOut && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
                       <span className="h-2 w-2 rounded-full bg-rose-500" />
                       Stok Habis
                     </span>
@@ -317,7 +317,7 @@ export default function QuickMaterialScanPage() {
             </div>
 
             {/* Consumption & Runout Forecast Card */}
-            <div className="p-4.5 rounded-2xl bg-white dark:bg-slate-900 border border-border text-xs space-y-3 shadow-xs">
+            <div className="p-4.5 rounded-2xl bg-white dark:bg-slate-900 text-xs space-y-3 shadow-[var(--surface-shadow)]">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
                   <Flame className="w-4 h-4 text-amber-500" />
@@ -327,24 +327,24 @@ export default function QuickMaterialScanPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-border">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">
                     Laju Pemasangan
                   </span>
-                  <span className="font-mono font-extrabold text-base text-slate-900 dark:text-white">
+                  <span className="font-mono font-semibold text-base text-slate-900 dark:text-white">
                     {analytics?.dailyBurnRate ?? 0}
                   </span>
                   <span className="text-[10px] text-slate-500 ml-1">unit/hari</span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-border">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50">
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-medium">
                     Estimasi Hari Habis
                   </span>
                   {analytics?.runoutDays !== null && analytics?.runoutDays !== undefined ? (
                     <span
                       className={cn(
-                        "font-mono font-extrabold text-base",
+                        "font-mono font-semibold text-base",
                         analytics.runoutDays <= 3
                           ? "text-rose-600 dark:text-rose-400"
                           : analytics.runoutDays <= 7
@@ -361,7 +361,7 @@ export default function QuickMaterialScanPage() {
               </div>
 
               {typeof analytics?.runoutDays === "number" && analytics.runoutDays <= 3 && (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2 font-medium">
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2 font-medium">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                   <span>Stok diperkirakan menipis dalam 3 hari. Ajukan surat permintaan ke Gudang Utama.</span>
                 </div>
@@ -369,7 +369,7 @@ export default function QuickMaterialScanPage() {
             </div>
 
             {/* Recent Movements Mini Log */}
-            <div className="p-4.5 rounded-2xl bg-white dark:bg-slate-900 border border-border text-xs space-y-2.5 shadow-xs">
+            <div className="p-4.5 rounded-2xl bg-white dark:bg-slate-900 text-xs space-y-2.5 shadow-[var(--surface-shadow)]">
               <span className="font-bold text-slate-800 dark:text-slate-200 block">
                 Riwayat Mutasi Fisik Terakhir
               </span>
@@ -381,7 +381,7 @@ export default function QuickMaterialScanPage() {
                   {data.recentMovements.map((m) => (
                     <div
                       key={m.id}
-                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-border flex items-center justify-between text-[11px]"
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-[11px]"
                     >
                       <div>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -420,7 +420,7 @@ export default function QuickMaterialScanPage() {
               <Button
                 variant="outline"
                 onClick={() => setScannerActive(true)}
-                className="h-11 rounded-2xl font-bold text-xs bg-white dark:bg-slate-900 border-border gap-1.5 shadow-2xs"
+                className="h-11 rounded-2xl font-bold text-xs bg-white dark:bg-slate-900 border-border gap-1.5 shadow-[var(--surface-shadow)]"
               >
                 <Camera className="w-4 h-4 text-blue-600" />
                 Scan Item Lain

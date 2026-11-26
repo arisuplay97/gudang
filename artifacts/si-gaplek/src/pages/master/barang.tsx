@@ -30,6 +30,8 @@ import { useToast } from "@/hooks/use-toast";
 import { ImportMaterialDialog } from "@/components/import-material-dialog";
 import { KartuStokDialog } from "@/components/kartu-stok-dialog";
 import { LabelQrPrintDialog, type LabelItem } from "@/components/label-qr-print-dialog";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { Package as FormHeaderIcon, AlertTriangle as FormAlertIcon } from "lucide-react";
 
 /* ── Types ──────────────────────────────────────────────────── */
 interface Item {
@@ -112,7 +114,7 @@ function KpiCard({ label, value, icon: Icon, isActive = false, delay = 0, onClic
     >
       <Card
         className={cn(
-          "cursor-pointer transition-all border border-border/80 bg-card hover:border-primary/40 hover:shadow-md shadow-xs rounded-xl",
+          "cursor-pointer transition-all bg-card hover:shadow-md rounded-xl shadow-[var(--surface-shadow)]",
           isActive && "border-primary/60 bg-primary/[0.04] shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]"
         )}
         onClick={onClick}
@@ -461,7 +463,7 @@ export default function BarangPage() {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="flex items-center gap-3 bg-primary/5 border border-primary/20 rounded-lg px-4 py-2.5"
+            className="flex items-center gap-3 bg-primary/5 rounded-lg px-4 py-2.5"
           >
             <span className="text-sm font-medium">{selectedIds.length} barang dipilih</span>
             <Separator orientation="vertical" className="h-5" />
@@ -513,7 +515,7 @@ export default function BarangPage() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-muted/30 hover:bg-muted/30">
+                  <TableRow className="bg-muted/60 hover:bg-muted/30">
                     <TableHead className="w-10 pl-4">
                       <Checkbox
                         checked={items.length > 0 && selectedIds.length === items.length}
@@ -732,15 +734,15 @@ export default function BarangPage() {
 
       {/* ── Add / Edit Dialog ───────────────────────────────── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{editing ? "Edit Barang" : "Tambah Barang"}</DialogTitle></DialogHeader>
-          <div className="space-y-3 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5"><Label>Kode *</Label><Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="MAT-PIPA-001" /></div>
-              <div className="space-y-1.5"><Label>Nama *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
+        <DialogContent className={formDialogClass("md")}>
+          <FormDialogHeader icon={FormHeaderIcon} title={editing ? "Edit Barang" : "Tambah Barang"} />
+          <FormDialogBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>Kode <span className="text-rose-500">*</span></Label><Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="MAT-PIPA-001" /></div>
+              <div className="space-y-1.5"><Label>Nama <span className="text-rose-500">*</span></Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
             </div>
             <div className="space-y-1.5"><Label>Barcode</Label><Input value="[AUTO GENERATED]" readOnly className="bg-muted text-muted-foreground" /></div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5"><Label>Kategori</Label>
                 <Select value={form.categoryId} onValueChange={v => setForm(f => ({ ...f, categoryId: v }))}>
                   <SelectTrigger><SelectValue placeholder="Pilih" /></SelectTrigger>
@@ -768,29 +770,26 @@ export default function BarangPage() {
               </div>
             )}
             <div className="space-y-1.5"><Label>Deskripsi</Label><Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={2} /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button onClick={() => saveMutation.mutate()} disabled={!form.code || !form.name || saveMutation.isPending}>
               {saveMutation.isPending ? "Menyimpan..." : editing ? "Perbarui" : "Simpan"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ── Delete Confirmation ─────────────────────────────── */}
       <Dialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Hapus Material?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground py-2">
-            Material yang belum pernah digunakan akan dihapus permanen. Jika sudah memiliki riwayat transaksi/surat jalan, statusnya otomatis dinonaktifkan agar rekam jejak logistik tetap aman.
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Material?" description={<>Material yang belum pernah digunakan akan dihapus permanen. Jika sudah memiliki riwayat transaksi/surat jalan, statusnya otomatis dinonaktifkan agar rekam jejak logistik tetap aman.</>} />
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button variant="destructive" onClick={() => deleteId && deleteMutation.mutate(deleteId)} disabled={deleteMutation.isPending}>
               {deleteMutation.isPending ? "Memproses..." : "Hapus"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -857,7 +856,7 @@ export default function BarangPage() {
                   {detailItem.barcode && (
                     <>
                       <Separator />
-                      <div className="flex flex-col items-center py-4 px-6 bg-muted/30 rounded-xl">
+                      <div className="flex flex-col items-center py-4 px-6 bg-muted/60 rounded-xl">
                         <p className="text-xs text-muted-foreground mb-3">Barcode Material</p>
                         <BarcodeDisplay value={detailItem.barcode} size={160} showValue />
                       </div>

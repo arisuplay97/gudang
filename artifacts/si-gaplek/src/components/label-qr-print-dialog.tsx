@@ -76,7 +76,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">Format Kertas:</Label>
               <Select value={layoutMode} onValueChange={(v: "thermal" | "sheet") => setLayoutMode(v)}>
-                <SelectTrigger className="h-8 w-44 text-xs">
+                <SelectTrigger className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -89,7 +89,7 @@ export function LabelQrPrintDialog({ items, open, onClose }: LabelQrPrintDialogP
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">Jumlah Salinan per Item:</Label>
               <Select value={copies.toString()} onValueChange={(v) => setCopies(parseInt(v, 10))}>
-                <SelectTrigger className="h-8 w-20 text-xs">
+                <SelectTrigger className="h-8 w-20">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

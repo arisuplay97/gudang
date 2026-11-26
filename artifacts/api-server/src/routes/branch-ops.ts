@@ -588,13 +588,21 @@ router.post("/branch/allocations", requireAuth, requireRole("CABANG", "ADMIN"), 
     if (!trackingUuid || !resolvedQty || resolvedQty <= 0) {
         res.status(400).json({ error: "trackingUuid dan quantity valid wajib diisi" }); return;
     }
+    const plannedLat = plannedLatitude == null || plannedLatitude === "" ? null : Number(plannedLatitude);
+    const plannedLon = plannedLongitude == null || plannedLongitude === "" ? null : Number(plannedLongitude);
+    if (
+        (plannedLat !== null && (!Number.isFinite(plannedLat) || Math.abs(plannedLat) > 90)) ||
+        (plannedLon !== null && (!Number.isFinite(plannedLon) || Math.abs(plannedLon) > 180))
+    ) {
+        res.status(400).json({ error: "Koordinat rencana pemasangan tidak valid" }); return;
+    }
 
     const [tracking] = await db.select().from(materialTrackingTable)
         .where(eq(materialTrackingTable.uuid, trackingUuid));
     if (!tracking) { res.status(404).json({ error: "Tracking tidak ditemukan" }); return; }
 
     // Check branch access (ADMIN allowed)
-    if (req.session.userRole !== "ADMIN" && req.session.branchId && tracking.branchId !== req.session.branchId) {
+    if (req.session.userRole !== "ADMIN" && tracking.branchId !== req.session.branchId) {
         res.status(403).json({ error: "Forbidden" }); return;
     }
 
@@ -631,8 +639,8 @@ router.post("/branch/allocations", requireAuth, requireRole("CABANG", "ADMIN"), 
             const [allocation] = await tx.insert(installationAllocationsTable).values({
                 trackingId: tracking.id,
                 quantity: resolvedQty,
-                plannedLatitude: plannedLatitude != null ? String(plannedLatitude) : null,
-                plannedLongitude: plannedLongitude != null ? String(plannedLongitude) : null,
+                plannedLatitude: plannedLat !== null ? String(plannedLat) : null,
+                plannedLongitude: plannedLon !== null ? String(plannedLon) : null,
                 createdBy: req.session.userId,
             }).returning();
 
@@ -678,6 +686,24 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
     if (!allocationId || !photoBase64 || latitude == null || longitude == null) {
         res.status(400).json({ error: "allocationId, foto bukti, latitude, longitude wajib diisi" }); return;
     }
+    // Foto hanya boleh berupa gambar base64 (bukan URL luar / teks lain) dengan ukuran wajar.
+    if (!isEvidencePhoto(photoBase64) || (photoBeforeBase64 != null && photoBeforeBase64 !== "" && !isEvidencePhoto(photoBeforeBase64))) {
+        res.status(400).json({ error: "Foto bukti harus berupa gambar JPG, PNG, atau WebP dengan ukuran maksimal 3 MB" }); return;
+    }
+    const latNum = Number(latitude);
+    const lonNum = Number(longitude);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum) || Math.abs(latNum) > 90 || Math.abs(lonNum) > 180) {
+        res.status(400).json({ error: "Koordinat GPS tidak valid" }); return;
+    }
+    const accuracyNum = gpsAccuracy == null || gpsAccuracy === "" ? null : Number(gpsAccuracy);
+    if (accuracyNum !== null && (!Number.isFinite(accuracyNum) || accuracyNum < 0 || accuracyNum > 100_000)) {
+        res.status(400).json({ error: "Akurasi GPS tidak valid" }); return;
+    }
+    // Waktu foto dari perangkat hanya dipakai bila valid dan tidak di masa depan.
+    const parsedCapture = clientCaptureTime ? new Date(clientCaptureTime) : null;
+    const captureTime = parsedCapture && !Number.isNaN(parsedCapture.getTime()) && parsedCapture.getTime() <= Date.now() + 10 * 60_000
+        ? parsedCapture
+        : null;
 
     // Idempotency check
     if (idempotencyKey) {
@@ -699,9 +725,31 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         .where(eq(materialTrackingTable.id, allocation.trackingId));
     if (!tracking) { res.status(404).json({ error: "Tracking tidak ditemukan" }); return; }
 
-    // Check branch access (ADMIN allowed)
-    if (req.session.userRole !== "ADMIN" && req.session.branchId && tracking.branchId !== req.session.branchId) {
+    // Check branch access (ADMIN allowed). User tanpa cabang tidak boleh lolos pemeriksaan ini.
+    if (req.session.userRole !== "ADMIN" && tracking.branchId !== req.session.branchId) {
         res.status(403).json({ error: "Forbidden" }); return;
+    }
+
+    // Jumlah yang benar-benar terpasang wajib dilaporkan; selisihnya menjadi kewajiban retur
+    // ke gudang (bukan stok cabang) dengan SLA 7 hari setelah verifikasi SPI.
+    const installedQtyNum = Number(req.body.installedQty);
+    if (!Number.isInteger(installedQtyNum) || installedQtyNum < 0 || installedQtyNum > allocation.quantity) {
+        res.status(400).json({
+            error: `Jumlah terpasang wajib diisi (0 sampai ${allocation.quantity}). Selisih yang tidak terpasang wajib diretur ke gudang.`,
+        });
+        return;
+    }
+
+    // Satu alokasi hanya boleh punya satu bukti aktif. Kirim ulang (sinyal putus, tombol ditekan dua kali)
+    // tidak boleh membuat bukti ganda dan mengurangi stok dua kali; kirim ulang hanya setelah ditolak SPI.
+    const [activeEvidence] = await db.select({ id: installationEvidenceTable.id })
+        .from(installationEvidenceTable)
+        .where(and(
+            eq(installationEvidenceTable.allocationId, allocation.id),
+            or(eq(installationEvidenceTable.status, "PENDING"), eq(installationEvidenceTable.status, "TERVERIFIKASI")),
+        ));
+    if (activeEvidence) {
+        res.status(409).json({ error: "Bukti untuk titik pemasangan ini sudah terkirim" }); return;
     }
 
     // Calculate checksums (Section 25)
@@ -723,9 +771,7 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
     if (allocation.plannedLatitude && allocation.plannedLongitude) {
         const lat1 = parseFloat(String(allocation.plannedLatitude));
         const lon1 = parseFloat(String(allocation.plannedLongitude));
-        const lat2 = parseFloat(String(latitude));
-        const lon2 = parseFloat(String(longitude));
-        locationDeviationMeters = haversineDistance(lat1, lon1, lat2, lon2);
+        locationDeviationMeters = haversineDistance(lat1, lon1, latNum, lonNum);
         locationMismatch = locationDeviationMeters > MISMATCH_THRESHOLD_METERS;
     }
 
@@ -738,8 +784,8 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
     // Anti-Fraud: Silent Cross-District Detection (Kecamatan)
     const districtAudit = auditCrossDistrictEvidence(
         branchName,
-        parseFloat(String(latitude)),
-        parseFloat(String(longitude))
+        latNum,
+        lonNum
     );
 
     const [evidence] = await db.insert(installationEvidenceTable).values({
@@ -752,14 +798,14 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         photoBeforeUrl: photoBeforeBase64 || null,
         photoAfterUrl: photoBase64,
         photoBeforeChecksum,
-        latitude: String(latitude),
-        longitude: String(longitude),
-        gpsAccuracy: gpsAccuracy ? String(gpsAccuracy) : null,
-        clientCaptureTime: clientCaptureTime ? new Date(clientCaptureTime) : null,
+        latitude: String(latNum),
+        longitude: String(lonNum),
+        gpsAccuracy: accuracyNum !== null ? String(accuracyNum) : null,
+        clientCaptureTime: captureTime,
         capturedBy: req.session.userId!,
         branchId: tracking.branchId,
-        technicianNames: technicianNames ? String(technicianNames) : null,
-        technicianIds: technicianIds ? String(technicianIds) : null,
+        technicianNames: technicianNames ? String(technicianNames).slice(0, 300) : null,
+        technicianIds: technicianIds ? String(technicianIds).slice(0, 200) : null,
         locationMismatch,
         locationDeviationMeters: locationDeviationMeters !== null ? String(locationDeviationMeters) : null,
         mismatchThresholdMeters: String(MISMATCH_THRESHOLD_METERS),
@@ -770,7 +816,8 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         idempotencyKey: idempotencyKey ?? null,
     }).returning();
 
-    // Decrement branch stock for the installed material
+    // Decrement branch stock hanya untuk unit yang benar-benar terpasang; selisihnya
+    // tetap di stok cabang tetapi terkunci untuk retur wajib (tidak boleh dipakai lagi).
     const [allocItem] = await db
         .select({
             itemId: stockOutItemsTable.itemId,
@@ -781,8 +828,8 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
         .where(eq(installationAllocationsTable.id, allocation.id));
 
-    if (allocItem && allocItem.itemId) {
-        const qtyInstalled = Number(allocItem.quantity) || 1;
+    if (allocItem && allocItem.itemId && installedQtyNum > 0) {
+        const qtyInstalled = installedQtyNum;
         const [existingStock] = await db.select().from(branchStocksTable)
             .where(and(
                 eq(branchStocksTable.branchId, tracking.branchId),
@@ -814,14 +861,19 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
             referenceId: evidence.id,
             referenceNo: tracking.uuid,
             userId: req.session.userId,
-            notes: `Pemasangan material unit ${tracking.uuid} oleh teknisi ${technicianNames || "-"}`,
+            notes: `Pemasangan material unit ${tracking.uuid} oleh teknisi ${technicianNames ? String(technicianNames).slice(0, 300) : "-"}`,
         });
     }
+
+    // Alokasi ditandai sudah punya bukti, supaya tidak muncul lagi di daftar "perlu foto".
+    await db.update(installationAllocationsTable)
+        .set({ status: "MENUNGGU_VERIFIKASI", installedQty: installedQtyNum })
+        .where(eq(installationAllocationsTable.id, allocation.id));
 
     // Update tracking status with exact photo installation time
     await db.update(materialTrackingTable).set({
         status: "MENUNGGU_VERIFIKASI",
-        installedAt: clientCaptureTime ? new Date(clientCaptureTime) : new Date(),
+        installedAt: captureTime ?? new Date(),
         installedBy: req.session.userId,
     }).where(eq(materialTrackingTable.id, tracking.id));
 
@@ -833,8 +885,10 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         metadata: {
             evidenceId: evidence.id,
             allocationId: allocation.id,
-            latitude,
-            longitude,
+            installedQty: installedQtyNum,
+            returnObligationQty: allocation.quantity - installedQtyNum,
+            latitude: latNum,
+            longitude: lonNum,
             locationNote: locationNote ? String(locationNote).slice(0, 300) : null,
             locationMismatch,
             locationDeviationMeters,
@@ -870,6 +924,57 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
     res.status(201).json(evidence);
 });
 
+// ─── RETURN OBLIGATIONS (selisih alokasi yang tidak terpasang wajib diretur ke gudang) ───
+// Aturan: unit yang dialokasikan tetapi tidak terpasang TIDAK boleh menjadi stok cabang;
+// wajib diretur dalam SLA 7 hari sejak verifikasi SPI.
+router.get("/branch/return-obligations", requireAuth, requireRole("CABANG", "ADMIN", "SPI", "GUDANG"), async (req, res): Promise<void> => {
+    const conditions: any[] = [
+        eq(installationAllocationsTable.status, "VERIFIED"),
+        sql`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty} > 0`,
+    ];
+    if (req.session.userRole === "CABANG" && req.session.branchId) {
+        conditions.push(eq(materialTrackingTable.branchId, Number(req.session.branchId)));
+    }
+    const rows = await db
+        .select({
+            allocationId: installationAllocationsTable.id,
+            allocationUuid: installationAllocationsTable.uuid,
+            quantity: installationAllocationsTable.quantity,
+            installedQty: installationAllocationsTable.installedQty,
+            returnedQty: installationAllocationsTable.returnedQty,
+            returnDueAt: installationAllocationsTable.returnDueAt,
+            trackingUuid: materialTrackingTable.uuid,
+            branchId: materialTrackingTable.branchId,
+            branchName: branchesTable.name,
+            itemId: stockOutItemsTable.itemId,
+            itemName: itemsTable.name,
+            itemCode: itemsTable.code,
+            referenceNo: stockOutTable.referenceNo,
+        })
+        .from(installationAllocationsTable)
+        .innerJoin(materialTrackingTable, eq(installationAllocationsTable.trackingId, materialTrackingTable.id))
+        .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
+        .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
+        .innerJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
+        .innerJoin(branchesTable, eq(materialTrackingTable.branchId, branchesTable.id))
+        .where(and(...conditions))
+        .orderBy(installationAllocationsTable.returnDueAt);
+
+    const now = Date.now();
+    res.json(rows.map((r) => {
+        const outstanding = r.quantity - (r.installedQty ?? r.quantity) - r.returnedQty;
+        const dueAt = r.returnDueAt instanceof Date ? r.returnDueAt : (r.returnDueAt ? new Date(r.returnDueAt) : null);
+        const daysLeft = dueAt ? Math.ceil((dueAt.getTime() - now) / 86_400_000) : null;
+        return {
+            ...r,
+            returnDueAt: dueAt ? dueAt.toISOString() : null,
+            outstandingQty: outstanding,
+            daysLeft,
+            overdue: daysLeft !== null && daysLeft < 0,
+        };
+    }));
+});
+
 // ─── LIST MY ALLOCATIONS (for CABANG) ───
 router.get("/branch/my-allocations", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
     let branchId = req.session.branchId;
@@ -884,7 +989,12 @@ router.get("/branch/my-allocations", requireAuth, requireRole("CABANG", "ADMIN")
             quantity: installationAllocationsTable.quantity,
             plannedLatitude: installationAllocationsTable.plannedLatitude,
             plannedLongitude: installationAllocationsTable.plannedLongitude,
-            status: installationAllocationsTable.status,
+            // Alokasi yang buktinya sudah terkirim tidak boleh tampil lagi sebagai "perlu foto"
+            // (termasuk data lama yang status alokasinya masih PENDING).
+            status: sql<string>`CASE WHEN ${installationAllocationsTable.status} = 'PENDING' AND EXISTS (
+                SELECT 1 FROM installation_evidence e
+                WHERE e.allocation_id = ${installationAllocationsTable.id} AND e.status = 'PENDING'
+            ) THEN 'MENUNGGU_VERIFIKASI' ELSE ${installationAllocationsTable.status} END`,
             createdAt: installationAllocationsTable.createdAt,
             trackingId: materialTrackingTable.id,
             trackingUuid: materialTrackingTable.uuid,
@@ -914,6 +1024,13 @@ router.get("/branch/my-allocations", requireAuth, requireRole("CABANG", "ADMIN")
 /**
  * Haversine distance in meters between two lat/lon points
  */
+const EVIDENCE_PHOTO_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const EVIDENCE_PHOTO_MAX_CHARS = 4_200_000; // ±3 MB setelah di-decode
+
+function isEvidencePhoto(value: unknown): value is string {
+    return typeof value === "string" && value.length <= EVIDENCE_PHOTO_MAX_CHARS && EVIDENCE_PHOTO_RE.test(value);
+}
+
 function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371000; // Earth radius in meters
     const dLat = (lat2 - lat1) * Math.PI / 180;

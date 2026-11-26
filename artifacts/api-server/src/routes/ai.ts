@@ -276,6 +276,66 @@ router.post(["/ai/config", "/api/ai/config"], requireAuth, requireRole("ADMIN"),
  * Server-side AI completion using centrally configured, encrypted AI key.
  * Available to authenticated users without requiring client to hold raw API keys.
  */
+/**
+ * Konteks data TIARA dirakit di server dengan kueri READ-ONLY saja.
+ * TIARA tidak pernah menerima kemampuan menulis: tidak ada function/tool-calling,
+ * tidak ada mutasi DB; AI hanya membaca ringkasan data ini lalu menjawab teks.
+ */
+async function buildServerContext(role: string, branchId: number | null): Promise<string> {
+  const branchFilter = role === "CABANG" && branchId ? `AND mt.branch_id = ${Number(branchId)}` : "";
+  const stockFilter = role === "CABANG" && branchId ? `AND bs.branch_id = ${Number(branchId)}` : "";
+  try {
+    const q = (sqlText: string) => pool.query(sqlText);
+    const [summary, stockByBranch, pendingVerif, obligations, techBoard, recentTx, returRecent] = await Promise.all([
+      q(`SELECT
+          (SELECT count(*) FROM material_tracking WHERE status NOT IN ('TERVERIFIKASI','SELESAI') ${branchFilter}) AS aktif,
+          (SELECT count(*) FROM material_tracking WHERE status = 'TERVERIFIKASI' ${branchFilter}) AS terverifikasi,
+          (SELECT count(*) FROM installation_evidence WHERE status = 'PENDING') AS bukti_pending,
+          (SELECT count(*) FROM installation_evidence WHERE location_mismatch = true) AS mismatch`),
+      q(`SELECT b.name AS cabang, SUM(bs.quantity) AS unit
+          FROM branch_stocks bs JOIN branches b ON b.id = bs.branch_id
+          WHERE true ${stockFilter} GROUP BY b.name ORDER BY unit DESC LIMIT 8`),
+      q(`SELECT count(*) AS n FROM installation_evidence WHERE status='PENDING'`),
+      q(`SELECT ia.quantity - COALESCE(ia.installed_qty, ia.quantity) - ia.returned_qty AS sisa,
+               ia.return_due_at
+          FROM installation_allocations ia
+          JOIN material_tracking mt ON mt.id = ia.tracking_id
+          WHERE ia.status='VERIFIED'
+            AND ia.quantity - COALESCE(ia.installed_qty, ia.quantity) - ia.returned_qty > 0 ${branchFilter}`),
+      q(`SELECT ie.technician_names AS nama, count(*) AS pasang,
+               SUM(CASE WHEN ie.status='TERVERIFIKASI' THEN 1 ELSE 0 END) AS lolos,
+               SUM(CASE WHEN ie.status='DITOLAK' THEN 1 ELSE 0 END) AS ditolak
+          FROM installation_evidence ie
+          JOIN material_tracking mt ON mt.id = ie.tracking_id
+          WHERE ie.technician_names IS NOT NULL ${branchFilter}
+          GROUP BY ie.technician_names ORDER BY pasang DESC LIMIT 5`),
+      q(`SELECT reference_no, transaction_date, status FROM stock_out ORDER BY created_at DESC LIMIT 5`),
+      q(`SELECT reference_no, transaction_date FROM returns ORDER BY created_at DESC LIMIT 5`),
+    ]);
+
+    const nowMs = Date.now();
+    let returLewat = 0, returAktif = 0;
+    for (const r of obligations.rows) {
+      returAktif += Number(r.sisa);
+      if (r.return_due_at && new Date(r.return_due_at).getTime() < nowMs) returLewat += Number(r.sisa);
+    }
+    const s = summary.rows[0] || {};
+    return [
+      "[RINGKASAN DATA SISTEM (read-only, dirakit server)]",
+      `Material aktif dilacak: ${s.aktif ?? 0}; Terverifikasi SPI: ${s.terverifikasi ?? 0}; Bukti menunggu verifikasi: ${s.bukti_pending ?? 0}; Titik deviasi GIS: ${s.mismatch ?? 0}.`,
+      `Stok fisik per cabang: ${stockByBranch.rows.map(r => `${r.cabang}=${r.unit}`).join(", ") || "belum ada data"}.`,
+      `Selisih pemasangan wajib retur ke gudang (SLA 7 hari): ${returAktif} unit aktif, ${returLewat} unit lewat SLA.`,
+      `Teknisi teratas (pemasangan/lolos/ditolak): ${techBoard.rows.map(r => `${r.nama}: ${r.pasang}/${r.lolos}/${r.ditolak}`).join("; ") || "belum ada data"}.`,
+      `Distribusi terbaru: ${recentTx.rows.map(r => `${r.reference_no} (${r.status})`).join(", ") || "-"}.`,
+      `Retur terbaru: ${returRecent.rows.map(r => r.reference_no).join(", ") || "-"}.`,
+      "Aturan sistem: selisih alokasi yang tidak terpasang wajib diretur ke gudang dalam 7 hari sejak verifikasi SPI; tidak boleh menjadi stok cabang.",
+    ].join("\n");
+  } catch (err: any) {
+    console.error("buildServerContext error:", err?.message);
+    return "";
+  }
+}
+
 router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, res): Promise<void> => {
   try {
     const { prompt, context, system } = req.body;
@@ -287,6 +347,14 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, re
       res.status(413).json({ error: "Pesan terlalu panjang." });
       return;
     }
+
+    // Konteks data selalu dirakit server (read-only). Konteks kiriman browser tidak dipercaya
+    // sebagai sumber data, hanya disambung sebagai tambahan jika ada.
+    const serverContext = await buildServerContext(
+      String(req.session.userRole || "").toUpperCase(),
+      req.session.branchId ? Number(req.session.branchId) : null,
+    );
+    const mergedContext = serverContext + (context ? `\n\n[ konteks tambahan dari pengguna ]\n${context}` : "");
 
     // Retrieve active AI config from system_settings
     await ensureSettingsTable();
@@ -324,7 +392,7 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, re
                 role: "user",
                 parts: [
                   {
-                    text: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${context || ""}\n\nPertanyaan Pengguna: ${prompt}`,
+                    text: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${mergedContext}\n\nPertanyaan Pengguna: ${prompt}`,
                   },
                 ],
               },
@@ -359,7 +427,7 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, re
         body: JSON.stringify({
           model,
           max_tokens: 1500,
-          system: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${context || ""}`,
+          system: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${mergedContext}`,
           messages: [{ role: "user", content: prompt }],
         }),
       });
@@ -396,7 +464,7 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, re
         messages: [
           {
             role: "system",
-            content: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${context || ""}`,
+            content: `${system || "Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan."}\n\nKonteks Data Lapangan:\n${mergedContext}`,
           },
           { role: "user", content: prompt },
         ],

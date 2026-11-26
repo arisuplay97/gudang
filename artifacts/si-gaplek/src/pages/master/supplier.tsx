@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Pencil, Trash2, Truck, Search, FolderOpen, Phone, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { Truck as FormHeaderIcon, AlertTriangle as FormAlertIcon } from "lucide-react";
 
 interface Supplier { id: number; name: string; contact: string | null; phone: string | null; email: string | null; address: string | null; }
 
@@ -78,7 +80,7 @@ export default function SupplierPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead className="w-12 text-center">#</TableHead>
                   <TableHead>Nama Supplier</TableHead>
                   <TableHead>Kontak</TableHead>
@@ -125,30 +127,31 @@ export default function SupplierPage() {
       </motion.div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Supplier" : "Tambah Supplier"}</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5"><Label>Nama Supplier *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Nama perusahaan/toko" /></div>
-            <div className="grid grid-cols-2 gap-4">
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormHeaderIcon} title={editing ? "Edit Supplier" : "Tambah Supplier"} />
+          <FormDialogBody className="space-y-4">
+            <div className="space-y-1.5"><Label>Nama Supplier <span className="text-rose-500">*</span></Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Nama perusahaan/toko" /></div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5"><Label>Nama Kontak</Label><Input value={form.contact} onChange={e => setForm(f => ({ ...f, contact: e.target.value }))} placeholder="PIC" /></div>
               <div className="space-y-1.5"><Label>No. Telepon</Label><Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="021-xxx" /></div>
             </div>
             <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="email@domain.com" /></div>
             <div className="space-y-1.5"><Label>Alamat</Label><Textarea value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} rows={2} placeholder="Alamat lengkap" /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button onClick={() => save.mutate()} disabled={!form.name || save.isPending}>{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={deleteId !== null} onOpenChange={o => !o && setDeleteId(null)}>
-        <DialogContent><DialogHeader><DialogTitle>Hapus Supplier</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Apakah Anda yakin ingin menghapus supplier ini? Tindakan ini tidak dapat dibatalkan.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Supplier" description={<>Apakah Anda yakin ingin menghapus supplier ini? Tindakan ini tidak dapat dibatalkan.</>} />
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button variant="destructive" onClick={() => deleteId && del.mutate(deleteId)} disabled={del.isPending}>{del.isPending ? "Menghapus..." : "Hapus"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
     </div>

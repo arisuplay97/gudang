@@ -63,7 +63,7 @@ export function MobileShell({ children }: MobileShellProps) {
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-[15px] font-bold text-foreground truncate flex-1">
+          <h1 className="text-[15px] font-semibold text-foreground truncate flex-1">
             {pageTitle}
           </h1>
           <NotificationCenter />
@@ -77,7 +77,7 @@ export function MobileShell({ children }: MobileShellProps) {
 
       {/* ── CLEAN SOLID FLOATING BOTTOM DOCK ── */}
       <div className="fixed bottom-3 inset-x-0 z-40 pointer-events-none px-4">
-        <nav className="pointer-events-auto max-w-[360px] mx-auto h-[62px] rounded-[22px] bg-white dark:bg-slate-900 border border-border shadow-[0_8px_28px_rgba(15,23,42,0.08)] px-2.5 flex items-center justify-between">
+        <nav className="pointer-events-auto max-w-[360px] mx-auto h-[62px] rounded-[22px] bg-white dark:bg-slate-900 shadow-[0_8px_28px_rgba(15,23,42,0.08)] px-2.5 flex items-center justify-between">
           {/* Beranda */}
           <button
             onClick={() => navigate("/")}
@@ -85,7 +85,7 @@ export function MobileShell({ children }: MobileShellProps) {
             className={cn(
               "flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all",
               location === "/"
-                ? "text-blue-600 dark:text-blue-400 font-bold bg-blue-50/80 dark:bg-blue-950/40"
+                ? "text-blue-600 dark:text-blue-400 font-semibold bg-blue-50/80 dark:bg-blue-950/40"
                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
             )}
           >
@@ -100,7 +100,7 @@ export function MobileShell({ children }: MobileShellProps) {
             className={cn(
               "flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all",
               location.startsWith("/cabang/stok-material")
-                ? "text-blue-600 dark:text-blue-400 font-bold bg-blue-50/80 dark:bg-blue-950/40"
+                ? "text-blue-600 dark:text-blue-400 font-semibold bg-blue-50/80 dark:bg-blue-950/40"
                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
             )}
           >
@@ -125,7 +125,7 @@ export function MobileShell({ children }: MobileShellProps) {
             className={cn(
               "flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all",
               location.startsWith("/cabang/tracking")
-                ? "text-blue-600 dark:text-blue-400 font-bold bg-blue-50/80 dark:bg-blue-950/40"
+                ? "text-blue-600 dark:text-blue-400 font-semibold bg-blue-50/80 dark:bg-blue-950/40"
                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
             )}
           >
@@ -140,7 +140,7 @@ export function MobileShell({ children }: MobileShellProps) {
             className={cn(
               "flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all",
               location.startsWith("/pengaturan") || location.startsWith("/profil")
-                ? "text-blue-600 dark:text-blue-400 font-bold bg-blue-50/80 dark:bg-blue-950/40"
+                ? "text-blue-600 dark:text-blue-400 font-semibold bg-blue-50/80 dark:bg-blue-950/40"
                 : "text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
             )}
           >

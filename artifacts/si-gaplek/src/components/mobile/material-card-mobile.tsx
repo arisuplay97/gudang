@@ -44,12 +44,12 @@ export function MaterialCardMobile({
       onClick={onClick}
       role="button"
       tabIndex={0}
-      className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-xs transition-all duration-200 active:scale-[0.985] hover:border-border hover:shadow-sm cursor-pointer space-y-3 select-none"
+      className="group relative overflow-hidden rounded-2xl bg-card p-4 transition-all duration-200 active:scale-[0.985] hover:shadow-sm cursor-pointer space-y-3 select-none shadow-[var(--surface-shadow)]"
     >
       {/* Top Meta Header */}
       <div className="flex items-center justify-between text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/60">
+          <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
             {item.itemCode}
           </span>
           <span className="text-[11px] text-muted-foreground font-medium flex items-center gap-1">
@@ -63,7 +63,7 @@ export function MaterialCardMobile({
 
       {/* Item Title & Category */}
       <div>
-        <h3 className="text-sm font-bold text-foreground leading-snug tracking-tight">
+        <h3 className="text-sm font-semibold text-foreground leading-snug tracking-tight">
           {item.itemName}
         </h3>
         <p className="text-xs text-muted-foreground mt-0.5">
@@ -72,16 +72,16 @@ export function MaterialCardMobile({
       </div>
 
       {/* Stock Value & Status Badge */}
-      <div className="p-3 rounded-xl bg-muted/30 border border-border/50 flex items-center justify-between">
+      <div className="p-3 rounded-xl bg-muted/60 flex items-center justify-between">
         <div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 block">
+          <span className="text-[10px] font-semibold text-muted-foreground/80 block">
             Sisa Fisik di Cabang
           </span>
           <div className="flex items-baseline gap-1 mt-0.5">
-            <span className="font-mono text-2xl font-bold tracking-tight text-foreground">
+            <span className="font-mono text-2xl font-semibold tracking-tight text-foreground">
               {formatNumber(item.quantity)}
             </span>
-            <span className="text-xs font-medium text-muted-foreground uppercase">
+            <span className="text-xs font-medium text-muted-foreground">
               {item.unitName || "Pcs"}
             </span>
           </div>
@@ -90,13 +90,13 @@ export function MaterialCardMobile({
         {/* Refined SaaS Status Badge */}
         <div>
           {isSafe && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-emerald-500/[0.08] text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-emerald-500/[0.08] text-emerald-800 dark:text-emerald-300 shadow-2xs">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
               Aman
             </span>
           )}
           {isLow && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-amber-500/[0.08] text-amber-800 dark:text-amber-300 border border-amber-500/30 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-amber-500/[0.08] text-amber-800 dark:text-amber-300 shadow-2xs">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500" />
@@ -105,7 +105,7 @@ export function MaterialCardMobile({
             </span>
           )}
           {isOut && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-500/[0.08] text-rose-800 dark:text-rose-300 border border-rose-500/25 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-500/[0.08] text-rose-800 dark:text-rose-300 shadow-2xs">
               <span className="h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-rose-500/20" />
               Habis
             </span>
@@ -140,7 +140,7 @@ export function MaterialCardMobile({
           {item.runoutDays !== null && item.runoutDays !== undefined ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md border",
+                "inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-md bg-muted/50",
                 item.runoutDays <= 3
                   ? "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25 font-semibold"
                   : item.runoutDays <= 7

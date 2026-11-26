@@ -250,7 +250,7 @@ export default function PengaturanPage() {
         {/* ════════════════ TAB 1: PROFIL & KEAMANAN ════════════════ */}
         <TabsContent value="profil" className="space-y-6 m-0 animate-in fade-in duration-200">
           {/* Identity Overview Card */}
-          <Card className="border border-border/80 shadow-xs bg-white dark:bg-card overflow-hidden">
+          <Card className="bg-white dark:bg-card overflow-hidden shadow-[var(--surface-shadow)]">
             <div className="p-5 md:p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
               <Avatar className="w-16 h-16 border-2 border-primary/20 shadow-xs shrink-0">
                 <AvatarFallback className="text-lg font-bold bg-primary/10 text-primary">
@@ -285,7 +285,7 @@ export default function PengaturanPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Form Update Profil */}
-            <Card className="border border-border/80 shadow-xs bg-white dark:bg-card">
+            <Card className="bg-white dark:bg-card shadow-[var(--surface-shadow)]">
               <CardHeader className="pb-4">
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <User className="w-4 h-4 text-sky-600" />
@@ -340,7 +340,7 @@ export default function PengaturanPage() {
             </Card>
 
             {/* Form Ganti Password */}
-            <Card className="border border-border/80 shadow-xs bg-white dark:bg-card">
+            <Card className="bg-white dark:bg-card shadow-[var(--surface-shadow)]">
               <CardHeader className="pb-4">
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <KeyRound className="w-4 h-4 text-amber-600" />
@@ -406,7 +406,7 @@ export default function PengaturanPage() {
         <TabsContent value="instansi" className="space-y-6 m-0 animate-in fade-in duration-200">
           <form onSubmit={handleSaveInstitution} className="space-y-6">
             {/* Kop Dokumen Live Preview Banner */}
-            <Card className="border border-sky-200 dark:border-sky-800 bg-sky-50/40 dark:bg-sky-950/20 shadow-xs overflow-hidden">
+            <Card className="bg-sky-50/40 dark:bg-sky-950/20 shadow-xs overflow-hidden">
               <CardHeader className="pb-3 border-b border-sky-100 dark:border-sky-900/60">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -424,12 +424,12 @@ export default function PengaturanPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-4 md:p-6 bg-white dark:bg-card">
-                <div className="flex items-center gap-4 p-4 border border-border rounded-xl bg-zinc-50/50 dark:bg-zinc-900/40">
-                  <div className="w-14 h-14 rounded-xl bg-white p-1 border shadow-xs flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-4 p-4 rounded-xl bg-zinc-50/50 dark:bg-zinc-900/40">
+                  <div className="w-14 h-14 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-[var(--surface-shadow)]">
                     <img src="/logo-perumdam.png" alt="Logo" className="w-full h-full object-contain" />
                   </div>
                   <div className="min-w-0 flex-1 text-center sm:text-left">
-                    <h3 className="font-extrabold text-base tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">
+                    <h3 className="font-semibold text-base tracking-wide text-zinc-900 dark:text-zinc-100 uppercase">
                       {instForm.companyName || "PERUMDAM TIRTA ARDHIA RINJANI"}
                     </h3>
                     <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 tracking-wider uppercase">
@@ -444,7 +444,7 @@ export default function PengaturanPage() {
             </Card>
 
             {/* Identitas Instansi Fields */}
-            <Card className="border border-border/80 shadow-xs bg-white dark:bg-card">
+            <Card className="bg-white dark:bg-card shadow-[var(--surface-shadow)]">
               <CardHeader className="pb-4">
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-primary" />
@@ -530,7 +530,7 @@ export default function PengaturanPage() {
             </Card>
 
             {/* Pejabat Penandatangan Dokumen */}
-            <Card className="border border-border/80 shadow-xs bg-white dark:bg-card">
+            <Card className="bg-white dark:bg-card shadow-[var(--surface-shadow)]">
               <CardHeader className="pb-4">
                 <CardTitle className="text-base font-bold flex items-center gap-2">
                   <FileText className="w-4 h-4 text-emerald-600" />
@@ -542,7 +542,7 @@ export default function PengaturanPage() {
               </CardHeader>
               <CardContent className="space-y-6 text-xs">
                 {/* 1. Direktur Utama */}
-                <div className="p-3.5 rounded-xl border border-border/60 bg-muted/20 space-y-3">
+                <div className="p-3.5 rounded-xl bg-muted/60 space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs">
                       1. Pimpinan Instansi / Direktur
@@ -581,7 +581,7 @@ export default function PengaturanPage() {
                 </div>
 
                 {/* 2. Kepala Bagian Logistik & Gudang */}
-                <div className="p-3.5 rounded-xl border border-border/60 bg-muted/20 space-y-3">
+                <div className="p-3.5 rounded-xl bg-muted/60 space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs">
                       2. Kepala Bagian Logistik & Gudang
@@ -620,7 +620,7 @@ export default function PengaturanPage() {
                 </div>
 
                 {/* 3. Kepala SPI / Auditor Utama */}
-                <div className="p-3.5 rounded-xl border border-border/60 bg-muted/20 space-y-3">
+                <div className="p-3.5 rounded-xl bg-muted/60 space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
                       3. Kepala Satuan Pengawas Intern (SPI)

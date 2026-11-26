@@ -97,7 +97,7 @@ export default function LaporanStokPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead>Kode</TableHead><TableHead>Nama Barang</TableHead><TableHead>Kategori</TableHead><TableHead>Satuan</TableHead>
                   <TableHead className="text-right">Stok</TableHead><TableHead className="text-right">Min. Stok</TableHead>
                   <TableHead className="text-right">Nilai</TableHead><TableHead>Status</TableHead>

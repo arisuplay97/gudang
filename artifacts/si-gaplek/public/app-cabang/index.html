@@ -3,250 +3,271 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: mediastream:; connect-src 'self'; font-src 'self' data:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>PDAM Cabang — Monitoring Aksesoris</title>
 <meta name="description" content="Monitoring aksesoris cabang PDAM Tirta Ardhia Rinjani: stok, penerimaan surat jalan, pelacakan, dan pemasangan berbasis foto + GPS.">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0B0B0D" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F4F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0C0F" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Aksesoris Cabang">
 <link rel="icon" type="image/png" href="/logo-qr-icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<link rel="preload" href="./vendor/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{--pg:#ECECEE;--ap:#fff;--cd:#F5F5F6;--ink:#0A0A0B;--mut:#8A8D94;--ln:#E6E7EA;--bl:#DCE8FB;--blt:#4F7FBF;--gn:#DDF4E2;--gnt:#2B8A47;--am:#FBE9CF;--amt:#A8680F;--pn:#EEF1F8;--hb:#0A0A0B}
-html[data-theme=dark]{--pg:#000;--ap:#0B0B0D;--cd:#151517;--ink:#F4F4F5;--mut:#8D9097;--ln:#242427;--bl:#1B2A44;--blt:#8FB4EC;--gn:#15301E;--gnt:#6CCB88;--am:#3A2A12;--amt:#E2B067;--pn:#141821;--hb:#19191C}
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(./vendor/inter-latin.woff2) format("woff2")}
+:root{--pg:#F4F5F7;--sf:#fff;--cd:#F4F5F7;--ink:#111318;--mut:#6B7280;--ln:#E9EBEF;--ac:#2563EB;--acb:#2563EB;--acs:#EEF4FF;--gn:#E8F6EE;--gnt:#1A7F45;--am:#FDF3DC;--amt:#94610B;--rd:#FDECEA;--rdt:#B4372F;--sh:0 1px 2px rgba(17,19,24,.05);--r:16px}
+html[data-theme=dark]{--pg:#0B0C0F;--sf:#16181D;--cd:#1F2228;--ink:#F2F3F5;--mut:#9BA1AC;--ln:#2A2D35;--ac:#7AA7FF;--acb:#3B76F0;--acs:#172544;--gn:#132B1D;--gnt:#6ECB8F;--am:#33270F;--amt:#E2B467;--rd:#361917;--rdt:#F0948C;--sh:0 0 0 1px rgba(255,255,255,.04)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:400 14px/1.4 Geist,system-ui,sans-serif;background:var(--pg);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-button,input,select{font:inherit;color:inherit}button{background:0;border:0;cursor:pointer;text-align:inherit}
-:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.app{max-width:430px;margin:auto;min-height:100vh;background:var(--ap);padding:calc(18px + env(safe-area-inset-top)) 20px 120px;position:relative}
+html{-webkit-text-size-adjust:100%}
+body{font:400 14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-feature-settings:"cv11","ss01";letter-spacing:-.005em;background:var(--pg);color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;letter-spacing:inherit;color:inherit}button{background:0;border:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.app{max-width:480px;margin:auto;min-height:100vh;min-height:100dvh;padding:calc(16px + env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));position:relative}
 .ic{display:inline-flex;flex:none}.ic svg{width:20px;height:20px}
-small,.sm{font-size:12px;color:var(--mut)}b{font-weight:600}
+small,.sm{font-size:12.5px;color:var(--mut)}b{font-weight:500}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab{display:none}.tab.on{display:block}
-h2{font-size:17px;font-weight:500;letter-spacing:-.01em}
-.sec{margin-top:26px}.sh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}.sh button{font-size:13px}
+h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.pt{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.sec{margin-top:28px}.sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.sh button{font-size:13px;font-weight:500;color:var(--ac);padding:6px 0}
+.cd{background:var(--sf);border-radius:var(--r);box-shadow:var(--sh)}
+.lbl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}.lbl .ic svg{width:16px;height:16px}
 /* header */
-.top{display:flex;align-items:center;gap:12px}
-.av{width:48px;height:48px;border-radius:50%;background:var(--ink);color:var(--ap);display:grid;place-items:center;font-weight:600;font-size:15px;flex:none}
-.top h1{font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{font-size:18px;font-weight:600;letter-spacing:-.015em;line-height:1.3}
 .top .sm{display:flex;align-items:center;gap:4px}.top .sm .ic svg{width:13px;height:13px}
-.rb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--ap);border:1px solid var(--ln);box-shadow:0 4px 12px -4px rgba(0,0,0,.12);position:relative}
-.rb:active{transform:scale(.94)}.dotb{position:absolute;top:10px;right:11px;width:8px;height:8px;border-radius:50%;background:#E5484D;border:2px solid var(--ap)}
-/* hero */
-.hero{margin-top:22px;background:var(--hb);color:#fff;border-radius:30px;padding:20px;border:1px solid rgba(255,255,255,.06)}
-.hero .l{font-size:13px;opacity:.8}.hero .n{font-size:38px;font-weight:600;letter-spacing:-.03em;line-height:1.1;margin-top:6px}.hero .n span{font-size:15px;font-weight:400;opacity:.65;margin-left:6px;letter-spacing:0}
-.wp{background:#fff;color:#0A0A0B;border-radius:999px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 20px;height:48px;font-size:15px;box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
-.wp:active{transform:scale(.97)}
-/* search */
-.sb{display:flex;align-items:center;gap:10px;margin-top:18px;border:1px solid var(--ln);border-radius:999px;padding:6px 6px 6px 18px;background:var(--ap)}
-.sb input{flex:1;min-width:0;border:0;outline:0;background:0;padding:8px 0;font-size:15px}.sb input::placeholder{color:var(--mut)}
-.sb .ic{color:var(--mut)}.fb{width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--ap);display:grid;place-items:center;flex:none}.fb .ic{color:inherit}
-.plain{width:100%;padding:13px 18px;border:1px solid var(--ln);border-radius:999px;background:var(--ap);outline:0;font-size:15px}.plain:focus{border-color:var(--ink)}
-/* kartu */
-.trk{display:block;width:100%;background:var(--cd);border-radius:22px;padding:13px 16px;margin-bottom:10px}
-.trk:active{transform:scale(.985)}
-.r1{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.r1 b{display:block;font-size:14px;margin-top:1px}
-.pl{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
-.pl.b{background:var(--bl);color:var(--blt)}.pl.g{background:var(--gn);color:var(--gnt)}.pl.a{background:var(--am);color:var(--amt)}
-.pl.g .ic svg,.pl.a .ic svg{width:14px;height:14px}
-.ft{display:flex;justify-content:space-between;gap:10px;margin-top:10px}.ft b{display:block;font-size:13.5px;margin-top:2px}.ft i{font-style:normal;font-size:11px;color:var(--mut)}.ft div:last-child{text-align:right}
-.stp{position:relative;margin-top:11px}
-.stp .bar{position:absolute;left:10px;right:10px;top:9px;height:3px;border-radius:2px;background:#CFD1D6}.stp .bar i{display:block;height:100%;border-radius:2px;background:var(--ink)}
-html[data-theme=dark] .stp .bar{background:#34343A}
-.nodes{position:relative;display:flex;justify-content:space-between}
-.nd{width:20px;height:20px;border-radius:50%;background:#BFC1C7;display:grid;place-items:center;color:var(--ap)}
-.nd.d{background:var(--ink);box-shadow:0 0 0 2px var(--cd)}.nd .ic svg{width:11px;height:11px;stroke-width:2.8}
-html[data-theme=dark] .nd:not(.d){background:#3A3A40}
-.lb{display:flex;justify-content:space-between;margin-top:8px;font-size:12px}.lb div:nth-child(2){text-align:center}.lb div:last-child{text-align:right}.lb span{display:block;color:var(--mut);font-size:11px}
-.act{display:grid;grid-template-columns:1fr 1fr;row-gap:14px;column-gap:10px;margin-top:2px}.act div b{display:block;margin-top:2px}.act .pl{margin-top:4px;padding:6px 12px 6px 8px;font-size:12px}
-.empty{background:var(--cd);border-radius:28px;padding:26px;text-align:center;color:var(--mut)}
-/* chips */
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:14px -20px;padding:0 20px}.chips::-webkit-scrollbar{display:none}
-.ch{flex:none;padding:9px 16px;border-radius:999px;background:var(--cd);font-size:13px;font-weight:500}.ch.on{background:var(--ink);color:var(--ap)}
-/* tombol */
-.bk{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:54px;border-radius:999px;background:var(--ink);color:var(--ap);font-weight:500;font-size:16px}
-.bk:active{transform:scale(.98)}.ol{background:var(--ap);color:var(--ink);border:1px solid var(--ln)}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.bar2{display:flex;gap:4px;margin:14px 0 6px}.bar2 i{flex:1;height:5px;border-radius:3px;background:#D5D7DC}.bar2 i.f{background:var(--ink)}
-html[data-theme=dark] .bar2 i:not(.f){background:#34343A}
+.av{width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--sf);display:grid;place-items:center;font-weight:500;font-size:13px;flex:none}
+.rb{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sf);box-shadow:var(--sh);position:relative;flex:none}
+.rb.g{background:var(--cd);box-shadow:none}
+.rb:active,button.av:active{transform:scale(.95)}
+.dotb{display:none;position:absolute;top:9px;right:10px;width:8px;height:8px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2px var(--sf)}
+/* ringkasan stok */
+.hero{margin-top:20px;padding:18px 18px 10px}
 .hero .tp{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.hero .bx{display:flex;align-items:center;gap:10px;font-size:13px;opacity:.85}
-.hero .bx i{width:32px;height:32px;border-radius:11px;background:rgba(255,255,255,.12);display:grid;place-items:center}.hero .bx .ic svg{width:17px;height:17px}
-.hm{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px}
-.eq{display:flex;align-items:flex-end;justify-content:flex-end;gap:4px;height:44px}.eq i{width:6px;border-radius:3px;background:rgba(255,255,255,.18)}
-.eqc{font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.5;margin-top:7px;text-align:right}
-.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px;margin-top:18px;border-radius:20px;background:rgba(255,255,255,.07)}
-.tray button{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 4px;border-radius:14px;font-size:12.5px;font-weight:500;background:rgba(255,255,255,.08);white-space:nowrap}
-.tray button:active{background:rgba(255,255,255,.16)}.tray button i{width:7px;height:7px;border-radius:50%;flex:none}
-.svc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.sv{background:var(--cd);border-radius:24px;padding:16px 6px 13px;display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center}
-.sv:active{transform:scale(.96)}
-.sv .ci{width:50px;height:50px;border-radius:50%;background:var(--ap);display:grid;place-items:center;border:1px solid var(--ln);box-shadow:0 4px 10px -4px rgba(0,0,0,.14)}
-.sv .ci .ic svg{width:22px;height:22px}.sv b{display:block;font-size:12.5px;font-weight:500}.sv small{display:block;font-size:11px;margin-top:1px}
-.sk{background:var(--cd);border-radius:22px;padding:14px 16px;margin-bottom:10px}
-.skr{display:flex;justify-content:space-between;align-items:center;gap:10px}.skr b{display:block;font-size:15px;margin-top:1px}
-.skq{text-align:right;line-height:1}.skq span{font-size:26px;font-weight:600;letter-spacing:-.03em}.skq small{display:block;margin-top:3px;font-size:11px}
-.sk .bar2{margin:10px 0}.sk .bar2 i{height:4px}
-.skf{display:flex;align-items:center;gap:8px}.skf .pl{padding:5px 11px;font-size:12px}.skf .sp{flex:1}
-.mb{height:34px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:500;background:var(--ink);color:var(--ap);display:inline-flex;align-items:center}
-.mb.ol{background:var(--ap);color:var(--ink);border:1px solid var(--ln)}
-.pl.r{background:#FBE1DF;color:#B3382F}
-html[data-theme=dark] .pl.r{background:#3A1A18;color:#F08A82}
-.cam{width:58px;height:58px;border-radius:50%;background:var(--ink);color:var(--ap);display:grid;place-items:center;margin:-20px 0;border:4px solid var(--ap);box-shadow:0 12px 22px -8px rgba(0,0,0,.5);flex:none}
-.cam:active{transform:scale(.94)}.cam .ic svg{width:24px;height:24px}
-.lb{display:block;position:relative;height:34px;margin-top:6px}.lb div{position:absolute;top:0;font-size:10.5px;line-height:1.2;white-space:nowrap;text-align:left}.lb div:last-child{text-align:right}.lb span{display:block;margin-top:1px;color:var(--mut);font-size:9.5px}
-.top{gap:10px}.top .rb{width:42px;height:42px;flex:none}.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av{border:0;cursor:pointer}
-.pr{display:flex;align-items:center;gap:12px;padding:12px 0;width:100%}.pr+.pr{border-top:1px solid var(--ln)}
-#map{height:min(58vh,440px);border-radius:28px;border:1px solid var(--ln)}
-/* nav */
-.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:calc(100% - 40px);max-width:390px;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:999px;background:color-mix(in srgb,var(--ap) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--ln);box-shadow:0 14px 30px -12px rgba(0,0,0,.28)}
-.nv{height:52px;min-width:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);padding:0 14px;font-size:13px;font-weight:600}
-.nv.on{background:var(--ink);color:var(--ap);padding:0 20px}
+.hero .n{margin-top:10px;font-size:40px;font-weight:600;letter-spacing:-.035em;line-height:1.1;font-variant-numeric:tabular-nums}.hero .n em{font-style:normal;font-size:14px;font-weight:400;color:var(--mut);margin-left:6px;letter-spacing:0}
+.mt{margin-top:14px}.mtl{display:flex;justify-content:space-between;margin-top:7px;font-size:12.5px;color:var(--mut)}
+.pg{height:6px;border-radius:3px;background:var(--cd);overflow:hidden}.pg i{display:block;height:100%;border-radius:3px;background:var(--acb)}
+.pg.g i{background:#34A866}.pg.a i{background:#E3A535}.pg.r i{background:#DE5B53}
+.tray{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px -8px 0}
+.tray button{display:flex;flex-direction:column;gap:1px;padding:8px;border-radius:10px}
+.tray button:active{background:var(--cd)}
+.tray span{font-size:18px;font-weight:600;letter-spacing:-.02em;line-height:1.3;font-variant-numeric:tabular-nums}
+.tray small{display:flex;align-items:center;gap:6px;white-space:nowrap}.tray small i{width:7px;height:7px;border-radius:50%;flex:none}
+.bt{display:inline-flex;align-items:center;height:34px;padding:0 13px;border-radius:10px;background:var(--acs);color:var(--ac);font-size:13px;font-weight:500;white-space:nowrap}
+/* layanan */
+.svc{display:grid;grid-template-columns:repeat(3,1fr);padding:6px}
+.sv{border-radius:12px;padding:14px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center}
+.sv:active{background:var(--cd)}
+.sv .ci{width:42px;height:42px;border-radius:50%;background:var(--cd);display:grid;place-items:center}
+.sv .ci .ic svg{width:20px;height:20px;stroke-width:1.6}.sv b{display:block;font-size:13px;line-height:1.3}.sv small{display:block;font-size:12px}
+/* cari */
+.sb{display:flex;align-items:center;gap:10px;margin-top:10px;height:46px;border-radius:12px;padding:0 4px 0 14px;background:var(--sf);box-shadow:var(--sh)}
+.sb input{flex:1;min-width:0;height:100%;border:0;outline:0;background:0;font-size:16px}
+.sb input::placeholder,.plain::placeholder,.in::placeholder{color:var(--mut);opacity:1}
+.sb>.ic{color:var(--mut)}.sb>.ic svg{width:18px;height:18px}.fb{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;flex:none;color:var(--mut)}.fb:active{background:var(--cd)}
+.plain{width:100%;height:46px;padding:0 14px;border:0;border-radius:12px;background:var(--sf);box-shadow:var(--sh);outline:0;font-size:16px}
+.plain:focus,.sb:focus-within{box-shadow:0 0 0 2px var(--ac)}
+/* kartu */
+.trk{display:block;width:100%;background:var(--sf);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:10px}
+button.trk:active{transform:scale(.99)}
+.r1{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.r1 b{display:block;font-size:15px;overflow-wrap:anywhere}
+.pl{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.pl.b{background:var(--acs);color:var(--ac)}.pl.g{background:var(--gn);color:var(--gnt)}.pl.a{background:var(--am);color:var(--amt)}.pl.r{background:var(--rd);color:var(--rdt)}
+.pl .ic svg{width:13px;height:13px;stroke-width:2.2}
+.ft{display:flex;justify-content:space-between;gap:10px;margin-top:14px}.ft b{display:block;font-size:13.5px}.ft i{display:block;font-style:normal;font-size:12.5px;color:var(--mut)}.ft div:last-child{text-align:right}
+.stp{position:relative;margin-top:16px}
+.stp .bar{position:absolute;left:9px;right:9px;top:8px;height:2px;border-radius:1px;background:var(--ln)}.stp .bar i{display:block;height:100%;border-radius:1px;background:var(--acb)}
+.nodes{position:relative;display:flex;justify-content:space-between}
+.nd{width:18px;height:18px;border-radius:50%;background:var(--ln);display:grid;place-items:center;color:#fff;box-shadow:0 0 0 3px var(--sf)}
+.nd.d{background:var(--acb)}.nd .ic svg{width:10px;height:10px;stroke-width:3}
+.lb{display:block;position:relative;height:36px;margin-top:8px}.lb div{position:absolute;top:0;font-size:11.5px;line-height:1.3;white-space:nowrap;text-align:left}.lb div:last-child{text-align:right}.lb span{display:block;color:var(--mut)}
+.rw{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}.rw b{display:block;font-size:14.5px;overflow-wrap:anywhere}.rw>div:last-child{text-align:right;flex:none}.rw>div:last-child small{display:block;margin-top:4px}
+.empty{background:var(--sf);border-radius:var(--r);box-shadow:var(--sh);padding:26px 20px;text-align:center;color:var(--mut);font-size:13.5px}
+.skl{height:88px;border-radius:var(--r);background:var(--sf);box-shadow:var(--sh);margin-bottom:10px;position:relative;overflow:hidden}
+.skl:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--cd),transparent);animation:shm 1.2s infinite}
+@keyframes shm{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+/* chips */
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -16px;padding:2px 16px}.chips::-webkit-scrollbar{display:none}
+.ch{flex:none;height:36px;padding:0 14px;border-radius:999px;background:var(--sf);box-shadow:var(--sh);font-size:13px;color:var(--mut)}.ch.on{background:var(--ink);color:var(--sf);box-shadow:none;font-weight:500}
+/* tombol */
+.bk{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:50px;border-radius:12px;background:var(--acb);color:#fff;font-weight:500;font-size:15px}
+.bk .ic svg{width:18px;height:18px}
+.bk:active,.bt:active,.mb:active{transform:scale(.985)}
+.bk.ol{background:var(--sf);color:var(--ink);box-shadow:var(--sh)}.bk.dg{color:var(--rdt)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* stok */
+.sk{background:var(--sf);border-radius:var(--r);box-shadow:var(--sh);padding:16px;margin-bottom:10px}
+.skr{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.skr b{display:block;font-size:15px}
+.skq{text-align:right;line-height:1;flex:none}.skq span{font-size:24px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.skq small{display:block;margin-top:4px}
+.sk .pg{margin:14px 0 12px;height:4px}
+.skf{display:flex;align-items:center;gap:8px}.skf .sp{flex:1}
+.mb{height:36px;padding:0 14px;border-radius:10px;font-size:13px;font-weight:500;background:var(--acs);color:var(--ac);display:inline-flex;align-items:center}
+.mb.ol{background:var(--cd);color:var(--ink)}
+.pr{display:flex;align-items:center;gap:12px;padding:10px 0;width:100%}
+#map{height:min(58vh,440px);border-radius:var(--r);box-shadow:var(--sh);background:var(--cd);z-index:0}
+.mk{width:20px;height:20px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 2px 6px rgba(17,19,24,.35)}
+/* navigasi bawah */
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--sf);box-shadow:0 -1px 0 var(--ln)}
+.nv{height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mut);font-size:11.5px}
+.nv .ic svg{width:21px;height:21px;stroke-width:1.6}
+.nv.on{color:var(--ink);font-weight:500}.nv.on .ic{color:var(--ac)}.nv.on .ic svg{stroke-width:1.9}
+.nv.sc{justify-content:flex-end;padding-bottom:4px;color:var(--ink)}
+.cam{width:50px;height:50px;border-radius:50%;background:var(--ink);color:var(--sf);display:grid;place-items:center;margin-top:-26px;box-shadow:0 0 0 4px var(--sf)}
+.nv.sc:active .cam{transform:scale(.95)}.cam .ic svg{width:22px;height:22px}
 /* overlay */
 .ov{position:fixed;inset:0;z-index:50;display:none}.ov.on{display:block}
-.shade{position:absolute;inset:0;background:rgba(0,0,0,.45)}
-.sheet{position:absolute;left:0;right:0;bottom:0;margin:auto;max-width:430px;max-height:92vh;overflow:auto;background:var(--ap);border-radius:30px 30px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom));animation:up .22s ease-out}
-.page{position:absolute;inset:0;margin:auto;max-width:430px;background:var(--ap);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 20px 30px;animation:up .22s ease-out}
-@keyframes up{from{transform:translateY(20px);opacity:0}}
-.gr{width:38px;height:4px;border-radius:2px;background:var(--ln);margin:0 auto 16px}
-.dh{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;font-weight:500;font-size:16px}
-.id{display:flex;align-items:center;gap:14px;margin-top:22px}.ib{width:52px;height:52px;border-radius:50%;background:var(--pn);display:grid;place-items:center;flex:none}
-.id b{display:block;font-size:19px;letter-spacing:-.01em}
-.pnl{background:var(--pn);border-radius:28px;padding:12px;margin-top:22px}.pnl h3{font-weight:400;color:var(--mut);display:flex;align-items:center;gap:10px;padding:8px 10px 14px;font-size:15px}
-.in2{background:var(--ap);border-radius:20px;padding:6px 18px}.kv{display:flex;justify-content:space-between;gap:16px;padding:12px 0;font-size:14px}.kv span{color:var(--mut)}.kv b{font-weight:500;text-align:right}
-.tl{background:var(--cd);border-radius:28px;padding:22px 18px;margin-top:14px}
-.ev{display:grid;grid-template-columns:70px 24px 1fr;gap:10px;position:relative;padding-bottom:22px;font-size:13px}.ev:last-child{padding-bottom:0}
-.ev .t b{display:block;font-size:15px;font-weight:500}.ev .nd{width:22px;height:22px;box-shadow:none;z-index:1}
-.ev:before{content:"";position:absolute;left:80px;top:22px;bottom:-4px;border-left:2px dotted #B9BBC1}.ev:last-child:before{display:none}
-label{display:block;font-size:12px;color:var(--mut);margin-bottom:6px}.f{margin-top:14px}
-.in{width:100%;padding:13px 16px;border-radius:16px;border:1px solid var(--ln);background:var(--ap);outline:0}.in:focus{border-color:var(--ink)}
-#view{position:relative;margin-top:14px;min-height:290px;max-height:340px;border-radius:24px;overflow:hidden;background:#050507;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.shade{position:absolute;inset:0;background:rgba(17,19,24,.45)}
+.sheet{position:absolute;left:0;right:0;bottom:0;margin:auto;max-width:480px;max-height:92vh;max-height:92dvh;overflow:auto;background:var(--sf);border-radius:20px 20px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));animation:up .2s ease-out}
+.sheet h2{font-size:17px}
+.page{position:absolute;inset:0;margin:auto;max-width:480px;background:var(--pg);overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 16px 28px;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(14px);opacity:0}}
+.gr{width:36px;height:4px;border-radius:2px;background:var(--ln);margin:0 auto 14px}
+.shd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.dh{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;text-align:center;font-weight:500;font-size:15px}
+.id{display:flex;align-items:center;gap:12px;margin-top:16px;padding:16px}
+.ib{width:42px;height:42px;border-radius:50%;background:var(--cd);display:grid;place-items:center;flex:none}
+.id b{display:block;font-size:16px;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pnl{padding:16px 16px 8px;margin-top:10px}.pnl .lbl{margin-bottom:4px}
+.kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:14px}.kv span{color:var(--mut)}.kv b{text-align:right}
+.tl{padding:18px 16px;margin-top:10px}
+.ev{display:grid;grid-template-columns:72px 18px 1fr;gap:10px;position:relative;padding-bottom:20px;font-size:13.5px}.ev:last-child{padding-bottom:0}
+.ev .t b{display:block;font-size:14.5px}.ev .nd{box-shadow:none;z-index:1;margin-top:1px}
+.ev:before{content:"";position:absolute;left:90px;top:20px;bottom:-1px;width:2px;background:var(--ln)}.ev:last-child:before{display:none}
+/* formulir */
+label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}.f{margin-top:16px}
+.in{width:100%;height:48px;padding:0 14px;border:0;border-radius:12px;background:var(--cd);outline:0;font-size:16px}
+select.in{appearance:none;-webkit-appearance:none;padding-right:38px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237B8494' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:18px}
+.in:focus{box-shadow:0 0 0 2px var(--ac)}.in[readonly]{color:var(--mut)}
+.pw{position:relative}.pw .in{padding-right:92px}.pw button{position:absolute;right:5px;top:5px;height:38px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:500;color:var(--ac)}
+.lk{font-size:13px;font-weight:500;color:var(--ac)}
+.lgo{display:block;align-self:flex-start;height:64px;width:auto}
+#view{position:relative;margin-top:14px;min-height:290px;max-height:340px;border-radius:16px;overflow:hidden;background:#050507}
 #qr-reader{width:100%;height:100%;min-height:290px;border:0!important}#qr-reader video{width:100%!important;height:100%!important;min-height:290px;object-fit:cover}
-.rt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:250px;height:250px;max-width:84%;max-height:84%;border-radius:22px;border:2px solid rgba(255,255,255,.2);pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.45);z-index:4}
-.rt::before,.rt::after{content:"";position:absolute;inset:-3px;border-radius:22px;pointer-events:none}
-.rt::before{border-top:4px solid #38bdf8;border-bottom:4px solid #38bdf8;border-left:4px solid transparent;border-right:4px solid transparent}
-.rt::after{border-left:4px solid #38bdf8;border-right:4px solid #38bdf8;border-top:4px solid transparent;border-bottom:4px solid transparent}
-.laser{position:absolute;left:6%;right:6%;height:2.5px;background:#ef4444;box-shadow:0 0 10px #ef4444,0 0 3px #fff;border-radius:2px;animation:scanlaser 2.2s ease-in-out infinite;pointer-events:none;z-index:5}
-@keyframes scanlaser{0%,100%{top:8%;opacity:.75}50%{top:92%;opacity:1}}
-.scan-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.68);backdrop-filter:blur(8px);color:#fff;padding:6px 14px;border-radius:999px;font-size:11.5px;font-weight:500;white-space:nowrap;pointer-events:none;z-index:6;border:1px solid rgba(255,255,255,.15)}
-.seg{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--cd)}.seg button{padding:10px;border-radius:999px;text-align:center;font-weight:500;font-size:13px;color:var(--mut)}.seg .on{background:var(--ink);color:var(--ap)}
-#drop{width:100%;padding:20px 16px;border:1.5px dashed var(--ln);border-radius:20px;text-align:center;color:var(--ink);background:var(--cd);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:500}
-#pv{display:none}#pv img{width:100%;max-height:280px;object-fit:cover;border-radius:18px;background:#000;box-shadow:0 6px 18px rgba(0,0,0,.15);border:1px solid var(--ln)}
-#toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--ap);padding:12px 20px;border-radius:999px;font-weight:500;font-size:13px;z-index:99;display:none;max-width:90%;text-align:center}
+.rt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:250px;height:250px;max-width:84%;max-height:84%;border-radius:20px;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.9);z-index:4}
+.laser{position:absolute;left:8%;right:8%;height:2px;background:#fff;opacity:.85;border-radius:1px;animation:scanlaser 2.2s ease-in-out infinite;pointer-events:none;z-index:5}
+@keyframes scanlaser{0%,100%{top:10%}50%{top:90%}}
+.scan-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;padding:6px 13px;border-radius:999px;font-size:12.5px;white-space:nowrap;pointer-events:none;z-index:6}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:12px;background:var(--ln)}.seg button{height:38px;border-radius:9px;text-align:center;font-size:13px;color:var(--mut)}.seg .on{background:var(--sf);color:var(--ink);font-weight:500;box-shadow:var(--sh)}
+#drop{width:100%;padding:22px 16px;border-radius:12px;text-align:center;color:var(--ink);background:var(--cd);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}#drop .ic{color:var(--mut)}
+#pv{display:none}#pv img{width:100%;max-height:280px;object-fit:cover;border-radius:12px;background:#000}
+#toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--sf);padding:11px 16px;border-radius:12px;font-size:13.5px;z-index:99;display:none;width:max-content;max-width:calc(100% - 32px);text-align:center;box-shadow:0 10px 24px -10px rgba(17,19,24,.45)}
 button[disabled]{opacity:.55;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+
 <script>(function(){var m="auto";try{m=localStorage.getItem("pdam-theme")||"auto"}catch(e){}var d=m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme:dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"})()</script>
 </head>
 <body>
 <div class="app">
 
 <section class="tab on" id="t-home">
-  <div class="top">
+  <header class="top">
+    <div style="flex:1;min-width:0"><h1 class="el" id="u-hi">Halo</h1><div class="sm"><span class="ic" data-i="pin"></span><span class="el" id="u-loc">Memuat cabang…</span></div></div>
+    <button class="rb" onclick="notif()" aria-label="Notifikasi"><span class="ic" data-i="bell"></span><i class="dotb" id="dotb"></i></button>
     <button class="av" id="u-av" onclick="go('profil')" aria-label="Profil">··</button>
-    <div style="flex:1;min-width:0"><h1 id="u-hi">Halo</h1><div class="sm"><span class="ic" data-i="pin"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="u-loc">Memuat cabang…</span></div></div>
-    <button class="rb" id="thb" onclick="toggleTheme()" aria-label="Ganti tema"></button><button class="rb" onclick="notif()" aria-label="Notifikasi"><span class="ic" data-i="bell"></span><i class="dotb" id="dotb"></i></button>
+  </header>
+
+  <div class="cd hero">
+    <div class="tp"><span class="lbl">Stok aksesoris tersedia</span><button class="bt" onclick="receiveFirst()">Terima SJ</button></div>
+    <div class="n"><span id="hn">0</span><em>unit</em></div>
+    <div class="mt"><div class="pg" id="eq"><i style="width:0"></i></div><div class="mtl"><span>Stok vs minimum</span><span id="eqp">0%</span></div></div>
+    <div class="tray">
+      <button onclick="goStok('Aman')"><span id="p1">0</span><small><i style="background:#34A866"></i>Aman</small></button>
+      <button onclick="goStok('Perhatian')"><span id="p2">0</span><small><i style="background:#E3A535"></i>Atensi</small></button>
+      <button onclick="go('kirim');setK('1')"><span id="p3">0</span><small><i style="background:var(--acb)"></i>SJ Aktif</small></button>
+    </div>
   </div>
 
-  <div class="hero">
-    <div class="tp"><div class="bx"><i><span class="ic" data-i="stok"></span></i>Stok aksesoris tersedia</div><button class="wp" style="height:38px;font-size:13px;padding:0 16px;box-shadow:none" onclick="receiveFirst()">Terima SJ</button></div>
-    <div class="hm"><div class="n"><span style="font-size:inherit;font-weight:inherit;opacity:1;margin:0" id="hn">0</span><span>unit</span></div><div><div class="eq" id="eq"></div><div class="eqc">Stok vs minimum</div></div></div>
-    <div class="tray"><button onclick="goStok('Aman')"><i style="background:#4CC38A"></i><span id="p1"></span></button><button onclick="goStok('Perhatian')"><i style="background:#F2B94B"></i><span id="p2"></span></button><button onclick="go('kirim');setK('1')"><i style="background:#6EA0F5"></i><span id="p3"></span></button></div>
-  </div>
+  <div class="sec"><div class="sh"><h2>Layanan utama</h2><small>Operasional cabang</small></div><div class="cd svc" id="svc"></div></div>
 
-  <div class="sec" style="margin-top:24px"><div class="sh"><h2>Layanan utama</h2><small>Operasional cabang</small></div><div class="svc" id="svc"></div></div>
+  <div class="sec"><div class="sh" style="margin-bottom:0"><h2>Pelacakan Terkini</h2><button onclick="go('kirim')">Lihat semua</button></div></div>
+  <div class="sb"><span class="ic" data-i="search"></span><input id="hq" placeholder="Cari kiriman" aria-label="Cari kiriman" enterkeyhint="search" oninput="homeSearch(this.value)"><button class="fb" onclick="go('kirim')" aria-label="Filter"><span class="ic" data-i="filter"></span></button></div>
 
-  <div class="sb"><span class="ic" data-i="search"></span><input id="hq" placeholder="Cari kiriman" oninput="homeSearch(this.value)"><button class="fb" onclick="go('kirim')" aria-label="Filter"><span class="ic" data-i="filter"></span></button></div>
-
-  <div class="sec"><div class="sh"><h2>Pelacakan Terkini</h2><button onclick="go('kirim')">Lihat semua</button></div><div id="cur"></div></div>
+  <div style="margin-top:12px" id="cur"></div>
   <div class="sec"><div class="sh"><h2>Aktivitas Terbaru</h2><button onclick="go('kirim')">Lihat semua</button></div><div id="rec"></div></div>
 </section>
 
 <section class="tab" id="t-stok">
-  <h2 style="font-size:24px;font-weight:600;letter-spacing:-.02em">Stok material</h2><div class="sm" style="margin-top:2px" id="stok-sub">Sisa fisik di cabang</div>
-  <input id="qs" class="plain" style="margin-top:18px" placeholder="Cari kode atau nama material" oninput="rStok()">
+  <h2 class="pt">Stok material</h2><div class="sm" style="margin-top:2px" id="stok-sub">Sisa fisik di cabang</div>
+  <input id="qs" class="plain" style="margin-top:16px" placeholder="Cari kode atau nama material" aria-label="Cari material" enterkeyhint="search" oninput="rStok()">
   <div class="chips" id="cs"></div><div id="ls"></div>
 </section>
 
 <section class="tab" id="t-kirim">
-  <h2 style="font-size:24px;font-weight:600;letter-spacing:-.02em">Kiriman</h2><div class="sm" style="margin-top:2px">Aksesoris dari gudang utama</div>
-  <input id="qk" class="plain" style="margin-top:18px" placeholder="Cari nomor SJ atau material" oninput="rKirim()">
+  <h2 class="pt">Kiriman</h2><div class="sm" style="margin-top:2px">Aksesoris dari gudang utama</div>
+  <input id="qk" class="plain" style="margin-top:16px" placeholder="Cari nomor SJ atau material" aria-label="Cari kiriman" enterkeyhint="search" oninput="rKirim()">
   <div class="chips" id="ck"></div><div id="lk"></div>
 </section>
 
 <section class="tab" id="t-peta">
-  <h2 style="font-size:24px;font-weight:600;letter-spacing:-.02em">Peta pemasangan</h2><div class="sm" style="margin:2px 0 18px" id="psub"></div>
+  <h2 class="pt">Peta pemasangan</h2><div class="sm" style="margin:2px 0 16px" id="psub"></div>
   <div id="map"></div>
   <button class="bk" style="margin-top:16px" onclick="openIns()"><span class="ic" data-i="clip"></span>Catat titik pemasangan</button>
 </section>
 
 <section class="tab" id="t-profil">
-  <h2 style="font-size:24px;font-weight:600;letter-spacing:-.02em">Profil</h2>
-  <div class="trk" style="margin-top:18px;display:flex;align-items:center;gap:14px"><div class="av" style="width:56px;height:56px;font-size:17px" id="pf-av">··</div><div style="min-width:0"><b style="font-size:17px" id="pf-name">—</b><small style="display:block" id="pf-org">PDAM Tirta Ardhia Rinjani</small></div></div>
-  <div class="sec" style="margin-top:22px"><div class="sh"><h2>Tampilan</h2></div><div class="seg" id="thseg" style="grid-template-columns:repeat(3,1fr)"></div></div>
-  <div class="sec"><div class="sh"><h2>Ringkasan bulan ini</h2></div><div class="trk" id="pf-sum"></div></div>
-  <div class="sec"><div class="sh"><h2>Tim lapangan</h2></div><div class="trk" style="padding:4px 18px" id="pf-team"></div></div>
-  <div class="sec"><div class="sh"><h2>Sistem ERP</h2></div><button class="bk ol" style="height:46px;font-size:14px" onclick="window.top.location.href='/dashboard'">Buka Dashboard Desktop (ERP)</button></div>
-  <div class="sec"><button class="bk ol" style="height:46px;font-size:14px;color:#E5484D;border-color:rgba(229,72,77,.3)" onclick="logout()">Keluar</button></div>
+  <h2 class="pt">Profil</h2>
+  <div class="cd" style="margin-top:16px;padding:16px;display:flex;align-items:center;gap:14px"><div class="av" style="width:48px;height:48px;font-size:15px" id="pf-av">··</div><div style="min-width:0"><b style="font-size:16px;font-weight:600" id="pf-name">—</b><small style="display:block" id="pf-org">PDAM Tirta Ardhia Rinjani</small></div></div>
+  <div class="sec"><div class="sh"><h2>Tampilan</h2></div><div class="seg" id="thseg" style="grid-template-columns:repeat(3,1fr)"></div></div>
+  <div class="sec"><div class="sh"><h2>Ringkasan bulan ini</h2></div><div class="cd" style="padding:8px 16px 16px" id="pf-sum"></div></div>
+  <div class="sec"><div class="sh"><h2>Tim lapangan</h2></div><div class="cd" style="padding:6px 16px" id="pf-team"></div></div>
+  <div class="sec"><div class="sh"><h2>Sistem ERP</h2></div><button class="bk ol" onclick="window.top.location.href='/dashboard'">Buka Dashboard Desktop (ERP)</button></div>
+  <div class="sec"><button class="bk ol dg" onclick="logout()">Keluar</button></div>
 </section>
 
-<nav class="nav" id="nav"></nav>
+<nav class="nav" id="nav" aria-label="Menu utama"></nav>
 </div>
 
 <!-- detail -->
 <div class="ov" id="o-det"><div class="page">
-  <div class="dh"><button class="rb" style="width:40px;height:40px" onclick="closeD()" aria-label="Kembali"><span class="ic" data-i="back"></span></button><span>Detail</span><span></span></div>
-  <div class="id"><div class="ib"><span class="ic" data-i="box"></span></div><div style="flex:1;min-width:0"><small>ID Pelacakan:</small><b id="d-id"></b></div><span class="pl" id="d-pl"></span></div>
-  <div class="trk" style="margin:22px 0 0;padding:6px 4px 4px;background:none" id="d-stp"></div>
+  <div class="dh"><button class="rb" onclick="closeD()" aria-label="Kembali"><span class="ic" data-i="back"></span></button><span>Detail</span><span></span></div>
+  <div class="cd id"><div class="ib"><span class="ic" data-i="box"></span></div><div style="flex:1;min-width:0"><small>ID Pelacakan:</small><b id="d-id"></b></div><span class="pl" id="d-pl"></span></div>
+  <div class="cd" style="margin-top:10px;padding:2px 16px 12px" id="d-stp"></div>
   <button class="bk" style="margin-top:14px" id="d-btn"></button>
-  <div class="pnl"><h3><span class="ic" data-i="truck"></span>Detail Pengiriman</h3><div class="in2" id="d-kv"></div></div>
-  <div class="tl" id="d-tl"></div>
+  <div class="cd pnl"><div class="lbl"><span class="ic" data-i="truck"></span>Detail Pengiriman</div><div id="d-kv"></div></div>
+  <div class="cd tl" id="d-tl"></div>
 </div></div>
 
 <!-- pindai -->
 <div class="ov" id="o-scan"><div class="shade" onclick="closeScan()"></div><div class="sheet"><div class="gr"></div>
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><div><h2>Pindai kode</h2><small>Arahkan kamera ke barcode atau QR</small></div><button class="rb" style="width:40px;height:40px" onclick="closeScan()" aria-label="Tutup"><span class="ic" data-i="x"></span></button></div>
+  <div class="shd" style="margin-bottom:14px"><div><h2>Pindai kode</h2><small>Arahkan kamera ke barcode atau QR</small></div><button class="rb g" onclick="closeScan()" aria-label="Tutup"><span class="ic" data-i="x"></span></button></div>
   <div class="seg"><button id="m1" class="on" onclick="setMode('stok')">Cek stok</button><button id="m2" onclick="setMode('sj')">Terima SJ</button></div>
   <div id="view"><div id="qr-reader"></div><div class="rt"><div class="laser"></div></div><div class="scan-hint">Arahkan barcode / QR ke dalam kotak target</div></div>
-  <form onsubmit="manual(event)" style="display:flex;gap:8px;margin-top:14px"><input id="mc" class="in" style="border-radius:999px" required placeholder="Atau ketik kode material / nomor SJ"><button class="bk" style="width:auto;height:48px;padding:0 22px;font-size:14px">Cari</button></form>
+  <form onsubmit="manual(event)" style="display:flex;gap:8px;margin-top:14px"><input id="mc" class="in" required placeholder="Atau ketik kode material / nomor SJ" aria-label="Kode material atau nomor SJ" autocapitalize="characters"><button class="bk" style="width:auto;height:48px;padding:0 20px">Cari</button></form>
   <div class="sm" style="margin-top:12px" id="scan-ex"></div>
 </div></div>
 
 <!-- pasang -->
 <div class="ov" id="o-ins"><div class="shade" onclick="closeIns()"></div><div class="sheet"><div class="gr"></div>
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><h2>Catat pemasangan</h2><small>Stok berkurang dan titik masuk ke peta</small></div><button class="rb" style="width:40px;height:40px" onclick="closeIns()" aria-label="Tutup"><span class="ic" data-i="x"></span></button></div>
+  <div class="shd"><div><h2>Catat pemasangan</h2><small>Stok berkurang dan titik masuk ke peta</small></div><button class="rb g" onclick="closeIns()" aria-label="Tutup"><span class="ic" data-i="x"></span></button></div>
   <form onsubmit="saveIns(event)"><div id="inote" class="pl b" style="display:none;margin-top:14px"></div>
-    <div class="g2 f"><div><label>Material</label><select id="im" class="in"></select></div><div><label>Petugas</label><select id="it" class="in"></select></div></div>
-    <div class="f"><label>Lokasi jaringan atau nomor SR</label><input id="il" class="in" required placeholder="Contoh: Jl. TGH. Lopan, DMA Tengah"></div>
-    <div class="f"><div style="display:flex;justify-content:space-between"><label>Koordinat GPS</label><button type="button" class="sm" style="color:var(--ink);font-weight:600" onclick="gps()">Gunakan lokasi saya</button></div><div class="g2"><input id="la" class="in" value="-8.70540" required inputmode="decimal"><input id="ln" class="in" value="116.27180" required inputmode="decimal"></div></div>
+    <div class="g2 f"><div><label for="im">Material</label><select id="im" class="in"></select></div><div><label for="it">Petugas</label><select id="it" class="in"></select></div></div>
+    <div class="f"><label for="il">Lokasi jaringan atau nomor SR</label><input id="il" class="in" required placeholder="Contoh: Jl. TGH. Lopan, DMA Tengah"></div>
+    <div class="f"><label for="iq">Benar-benar terpasang?</label><select id="iq" class="in"><option value="1">Ya, 1 unit terpasang</option><option value="0">Tidak / gagal pasang (wajib retur)</option></select></div>
+    <div class="f"><div style="display:flex;justify-content:space-between;align-items:baseline"><label for="la">Koordinat GPS</label><button type="button" class="lk" onclick="gps()">Gunakan lokasi saya</button></div><div class="g2"><input id="la" class="in" value="-8.70540" required readonly inputmode="decimal" aria-label="Lintang"><input id="ln" class="in" value="116.27180" required readonly inputmode="decimal" aria-label="Bujur"></div><span id="gst" class="pl a" style="margin-top:8px">GPS belum terkunci</span></div>
     <div class="f"><label>Foto bukti (otomatis diberi kode, GPS, dan waktu)</label><input id="if" type="file" accept="image/*" capture="environment" hidden onchange="stamp(event)">
-      <button type="button" id="drop" onclick="document.getElementById('if').click()">Ambil atau pilih foto</button>
-      <div id="pv"><img id="pi" alt="Pratinjau foto bukti"><button type="button" class="sm" style="color:#E5484D;font-weight:600;margin-top:8px" onclick="clrPhoto()">Hapus foto</button></div><canvas id="cv" hidden></canvas></div>
-    <button class="bk" style="margin-top:22px" id="ins-btn">Simpan pemasangan</button>
+      <button type="button" id="drop" onclick="document.getElementById('if').click()"><span class="ic" data-i="cam"></span>Ambil atau pilih foto</button>
+      <div id="pv"><img id="pi" alt="Pratinjau foto bukti"><button type="button" class="lk" style="color:var(--rdt);margin-top:8px" onclick="clrPhoto()">Hapus foto</button></div><canvas id="cv" hidden></canvas></div>
+    <button class="bk" style="margin-top:20px" id="ins-btn">Simpan pemasangan</button>
   </form>
 </div></div>
 
 <!-- masuk -->
-<div class="ov" id="o-login"><div class="page" style="display:flex;flex-direction:column;justify-content:center">
-  <div class="av" style="width:56px;height:56px;font-size:17px;cursor:default">PD</div>
-  <h1 style="font-size:24px;font-weight:600;letter-spacing:-.02em;margin-top:18px">Masuk</h1><div class="sm" style="margin-top:2px">Monitoring aksesoris cabang · PDAM Tirta Ardhia Rinjani</div>
-  <form onsubmit="login(event)">
-    <div class="f"><label for="lu">Username</label><input id="lu" class="in" required autocomplete="username" autocapitalize="none" value="cabang_praya"></div>
-    <div class="f"><label for="lp">Password</label><input id="lp" class="in" type="password" required autocomplete="current-password" value="password"></div>
-    <button class="bk" style="margin-top:22px" id="lbtn">Masuk</button>
+<div class="ov" id="o-login"><div class="page" style="display:flex;flex-direction:column;justify-content:center;padding-bottom:12vh">
+  <img class="lgo" src="/logo-perumdam.png" alt="Perumdam Tirta Ardhia Rinjani" width="50" height="72" loading="lazy" decoding="async">
+  <h1 class="pt" style="margin-top:18px">Masuk</h1><div class="sm" style="margin-top:2px">Monitoring aksesoris cabang · PDAM Tirta Ardhia Rinjani</div>
+  <form class="cd" style="padding:4px 16px 16px;margin-top:20px" onsubmit="login(event)">
+    <div class="f"><label for="lu">Username</label><input id="lu" class="in" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Masukkan username"></div>
+    <div class="f"><label for="lp">Password</label><div class="pw"><input id="lp" class="in" type="password" required autocomplete="current-password" placeholder="Masukkan password"><button type="button" id="lpt" onclick="tpw()">Lihat</button></div></div>
+    <button class="bk" style="margin-top:20px" id="lbtn">Masuk</button>
   </form>
-  <div style="margin-top:16px;text-align:center" class="sm">
-    Pilih akun demo: <button type="button" style="color:var(--ink);font-weight:600" onclick="$('lu').value='cabang_praya';$('lp').value='password'">cabang_praya</button> · <button type="button" style="color:var(--ink);font-weight:600" onclick="$('lu').value='ari';$('lp').value='password'">ari</button> · <button type="button" style="color:var(--ink);font-weight:600" onclick="$('lu').value='admin';$('lp').value='password'">admin</button>
-  </div>
 </div></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -263,7 +284,7 @@ async function api(path,opt={}){
   let r;
   try{r=await fetch(API+path,{credentials:'include',...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}})}
   catch(e){const er=new Error('Tidak ada koneksi internet');er.offline=true;throw er}
-  if(r.status===401&&!path.startsWith('/auth/login')){showLogin();throw new Error('Sesi berakhir, silakan masuk lagi')}
+  if(r.status===401&&!path.startsWith('/auth/login')){try{localStorage.removeItem('pdam-cache')}catch(e){}showLogin();throw new Error('Sesi berakhir, silakan masuk lagi')}
   if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||e.message||`Terjadi kesalahan (${r.status})`)}
   return r.status===204?null:r.json();
 }
@@ -275,7 +296,7 @@ async function busy(btn,fn){if(btn)btn.disabled=true;try{return await fn()}catch
 let me=null,branch=null,units=[],mats=[],ships=[],gis=[],TECHS=[],TECH=[],inst=0,lastLoad=0;
 const TARGET=100; // target pemasangan per bulan (tampilan "x dari 100")
 const SV=[['stok','Cek stok',()=>mats.length+' material',"go('stok')"],['inbox','Terima SJ',()=>{const n=ships.filter(way).length;return n?n+' menunggu':'Tidak ada'},'receiveFirst()'],['kirim','Lacak kiriman',()=>ships.length+' resi',"go('kirim')"],['scan','Pindai kode',()=>'Kamera QR',"openScan('stok')"],['clip','Catat pasang',()=>'Foto dan GPS','openIns()'],['peta','Peta GIS',()=>gis.length+' titik',"go('peta')"]];
-let tab='home',fS='ALL',fK='ALL',mode='stok',cur=null,photo=null,photoAt=null,gpsAcc=null,map,layer,qr;
+let tab='home',fS='ALL',fK='ALL',mode='stok',cur=null,photo=null,photoAt=null,raw=null,gpsAcc=null,gpsOk=false,map,layer,qr;
 const ms=m=>m.qty===0?'Habis':m.qty<m.min?'Menipis':'Aman';
 const way=s=>s.stg===1;
 const PL={1:['b','Dalam Perjalanan'],2:['b','Diterima Cabang'],3:['a','Alokasi Pasang'],4:['g','Terverifikasi']};
@@ -307,30 +328,30 @@ function notif(){const n=ships.filter(way).length;toast(n?`${n} kiriman sedang d
 const NV=[['home','Beranda'],['stok','Stok'],['kirim','Kiriman'],['profil','Profil']];
 function go(t){tab=t;['home','stok','kirim','peta','profil'].forEach(x=>{$('t-'+x)?.classList.toggle('on',x===t)});nav();scrollTo(0,0);if(t==='peta')setTimeout(initMap,60)}
 function goStok(f){go('stok');setS(f)}
-function nav(){const e=$('nav');if(!e)return;const b=NV.map(([k,l])=>`<button class="nv ${k===tab?'on':''}" onclick="go('${k}')" aria-label="${l}">${ic(k)}${k===tab?l:''}</button>`);b.splice(2,0,`<button class="cam" onclick="openScan('stok')" aria-label="Pindai kamera">${ic('cam')}</button>`);e.innerHTML=b.join('')}
+function nav(){const e=$('nav');if(!e)return;const b=NV.map(([k,l])=>`<button class="nv ${k===tab?'on':''}" onclick="go('${k}')"${k===tab?' aria-current="page"':''}>${ic(k)}<span>${l}</span></button>`);b.splice(2,0,`<button class="nv sc" onclick="openScan('stok')" aria-label="Pindai kode"><span class="cam">${ic('scan')}</span><span>Pindai</span></button>`);e.innerHTML=b.join('')}
 function homeSearch(v){if(v.trim().length<2)return;go('kirim');$('qk').value=v;$('qk').focus();rKirim()}
 
 const STL=[['Keluar<br>Gudang',0],['Diterima<br>Cabang',1],['Alokasi<br>Pasang',2],['Verifikasi',3]];
 function stepper(s){const d=s.stg;
   return `<div class="stp"><div class="bar"><i style="width:${d===4?100:Math.min((d-1)/3*100+9,100)}%"></i></div><div class="nodes">${[0,1,2,3].map(k=>`<span class="nd ${k<d?'d':''}">${k<d?ic('check'):''}</span>`).join('')}</div></div><div class="lb">${STL.map(([a,k])=>`<div style="left:${k/3*100}%;transform:translateX(-${k/3*100}%)">${a}<span>${s.t[k]||'—'}</span></div>`).join('')}</div>`}
-const card=s=>`<button class="trk" onclick="openD('${j(s.key)}')"><div class="r1"><div><small>ID Pelacakan:</small><b>${h(s.id)}</b><small>${h(s.item)}, ${s.n} unit${s.stg===2&&s.inst?` · ${s.inst}/${s.n} dialokasikan`:''}</small></div>${pill(s)}</div><div class="ft"><div><small>Dari:</small><b>Gudang Utama</b><i>${s.date}</i></div><div><small>Ke:</small><b>${h(BR())}</b><i>${s.stg===1?s.est:'Diterima '+s.t[1]}</i></div></div>${stepper(s)}</button>`;
-const act=s=>`<button class="trk" onclick="openD('${j(s.key)}')"><div class="act"><div><small>ID Pelacakan:</small><b>${h(s.id)}</b></div><div><small>Material:</small><b>${h(s.item)}, ${s.n} unit</b></div><div><small>Status:</small><br>${pill(s,1)}</div><div><small>Tanggal:</small><b>${s.date}</b></div></div></button>`;
+const card=s=>`<button class="trk" onclick="openD('${j(s.key)}')"><div class="r1"><div><b>${h(s.id)}</b><small>${h(s.item)}, ${s.n} unit${s.stg===2&&s.inst?` · ${s.inst}/${s.n} dialokasikan`:''}</small></div>${pill(s)}</div>${stepper(s)}<div class="ft"><div><small>Dari</small><b>Gudang Utama</b><i>${s.date}</i></div><div><small>Ke</small><b>${h(BR())}</b><i>${s.stg===1?s.est:'Diterima '+s.t[1]}</i></div></div></button>`;
+const act=s=>`<button class="trk rw" onclick="openD('${j(s.key)}')"><div style="min-width:0"><b>${h(s.id)}</b><small>${h(s.item)}, ${s.n} unit</small></div><div>${pill(s,1)}<small>${s.date}</small></div></button>`;
 
 function render(){
   try{
     const tot=mats.reduce((s,m)=>s+m.qty,0),low=mats.filter(m=>ms(m)!=='Aman').length,w=ships.filter(way);
-    const smin=mats.reduce((a,m)=>a+m.min,0),ok=mats.filter(m=>ms(m)==='Aman').length,lit=smin?Math.round(Math.min(tot/smin,1)*14):0,H=[16,24,32,20,28,32,24,16,28,20,12,16,12,8],C=['#6EA0F5','#6EA0F5','#6EA0F5','#6EA0F5','#4CC38A','#4CC38A','#4CC38A','#4CC38A','#4CC38A','#F2B94B','#F2B94B','#F2B94B','#F2B94B','#F2B94B'];
-    if($('hn'))$('hn').textContent=tot;if($('p1'))$('p1').textContent=ok+' Aman';if($('p2'))$('p2').textContent=low+' Atensi';if($('p3'))$('p3').textContent=w.length+' SJ Aktif';if($('dotb'))$('dotb').style.display=w.length?'block':'none';
-    if($('eq'))$('eq').innerHTML=H.map((hh,i)=>`<i style="height:${hh+6}px;${i<lit?'background:'+C[i]:''}"></i>`).join('');
+    const smin=mats.reduce((a,m)=>a+m.min,0),ok=mats.filter(m=>ms(m)==='Aman').length,pc=smin?Math.round(Math.min(tot/smin,1)*100):0,ld=!!me&&!lastLoad;
+    if($('hn'))$('hn').textContent=tot;if($('p1'))$('p1').textContent=ok;if($('p2'))$('p2').textContent=low;if($('p3'))$('p3').textContent=w.length;if($('dotb'))$('dotb').style.display=w.length?'block':'none';
+    if($('eq'))$('eq').firstElementChild.style.width=pc+'%';if($('eqp'))$('eqp').textContent=pc+'%';
     if($('svc'))$('svc').innerHTML=SV.map(([k,t,sub,a])=>`<button class="sv" onclick="${a}"><span class="ci">${ic(k)}</span><span><b>${t}</b><small>${sub()}</small></span></button>`).join('');
-    if($('cur'))$('cur').innerHTML=ships.filter(s=>s.stg<4).slice(0,2).map(card).join('')||'<div class="empty">Tidak ada kiriman yang sedang diproses</div>';
-    if($('rec'))$('rec').innerHTML=ships.filter(s=>s.stg===4).slice(0,3).map(act).join('')||'<div class="empty">Belum ada pemasangan terverifikasi</div>';
+    if($('cur'))$('cur').innerHTML=ld?SKL:ships.filter(s=>s.stg<4).slice(0,2).map(card).join('')||'<div class="empty">Tidak ada kiriman yang sedang diproses</div>';
+    if($('rec'))$('rec').innerHTML=ld?SKL:ships.filter(s=>s.stg===4).slice(0,3).map(act).join('')||'<div class="empty">Belum ada pemasangan terverifikasi</div>';
     if($('psub'))$('psub').textContent=`${gis.length} titik terpasang · ${inst} dari ${TARGET} unit bulan ini`;
     const im=$('im'),it=$('it');const imv=im?im.value:'',itv=it?it.value:'';
     if(im)im.innerHTML=mats.map(m=>`<option value="${h(m.code)}">${h(m.code)} · ${h(m.name)}</option>`).join('');if(it)it.innerHTML=TECH.map(t=>`<option>${h(t)}</option>`).join('');
     if(imv&&im)im.value=imv;if(itv&&it)it.value=itv;
     const ex=[...mats.slice(0,2).map(m=>m.code),...ships.filter(way).slice(0,1).map(s=>s.id)];
-    if($('scan-ex'))$('scan-ex').innerHTML=ex.length?'Contoh: '+ex.map(c=>`<button style="color:var(--ink);font-weight:600" onclick="scanned('${j(c)}')">${h(c)}</button>`).join(' · '):'';
+    if($('scan-ex'))$('scan-ex').innerHTML=ex.length?'Contoh: '+ex.map(c=>`<button class="lk" onclick="scanned('${j(c)}')">${h(c)}</button>`).join(' · '):'';
   }catch(e){console.error('render error:',e)}
   try{rStok()}catch(e){}
   try{rKirim()}catch(e){}
@@ -338,19 +359,21 @@ function render(){
   try{nav()}catch(e){}
   try{hyd()}catch(e){}
 }
+const SKL='<div class="skl"></div><div class="skl"></div>';
 const chips=(l,c,fn)=>l.map(([k,t])=>`<button class="ch ${k===c?'on':''}" onclick="${fn}('${k}')">${t}</button>`).join('');
 
 function rStok(){
   const q=$('qs').value.toLowerCase(),n=k=>k==='ALL'?mats.length:k==='Perhatian'?mats.filter(m=>ms(m)!=='Aman').length:mats.filter(m=>ms(m)===k).length;
   $('cs').innerHTML=chips([['ALL','Semua'],['Aman','Aman'],['Perhatian','Perlu isi ulang'],['Habis','Habis']].map(([k,l])=>[k,`${l} (${n(k)})`]),fS,'setS');
   const f=mats.filter(m=>{const k=ms(m);return(fS==='ALL'||(fS==='Perhatian'?k!=='Aman':k===fS))&&(m.code.toLowerCase().includes(q)||m.name.toLowerCase().includes(q))});
-  $('ls').innerHTML=f.length?f.map(m=>{const k=ms(m);let b='';for(let i=0;i<m.min;i++)b+=`<i class="${i<m.qty?'f':''}"></i>`;
-  return `<div class="sk"><div class="skr"><div style="min-width:0"><small>${h(m.code)} · ${h(m.cat)}</small><b>${h(m.name)}</b></div><div class="skq"><span>${m.qty}</span><small>${h(m.unit)}</small></div></div><div class="bar2">${b}</div><div class="skf"><span class="pl ${k==='Aman'?'g':k==='Menipis'?'a':'r'}">${k}</span><small>Min ${m.min}</small><span class="sp"></span><button class="mb ol" onclick="toast('Label rak ${j(m.code)} siap dicetak')">Label</button><button class="mb" onclick="openIns(null,'${j(m.code)}')">Pasang</button></div></div>`}).join(''):`<div class="empty">${mats.length?'Tidak ada material yang cocok':'Belum ada stok material di cabang'}</div>`}
+  if(me&&!lastLoad){$('ls').innerHTML=SKL;return}
+  $('ls').innerHTML=f.length?f.map(m=>{const k=ms(m),c=k==='Aman'?'g':k==='Menipis'?'a':'r',pc=m.min>0?Math.min(100,Math.round(m.qty/m.min*100)):100;
+  return `<div class="sk"><div class="skr"><div style="min-width:0"><small>${h(m.code)} · ${h(m.cat)}</small><b>${h(m.name)}</b></div><div class="skq"><span>${m.qty}</span><small>${h(m.unit)}</small></div></div><div class="pg ${c}" role="img" aria-label="Stok ${m.qty} dari minimum ${m.min}"><i style="width:${m.qty>0?Math.max(pc,4):0}%"></i></div><div class="skf"><span class="pl ${c}">${k}</span><small>Min ${m.min}</small><span class="sp"></span><button class="mb ol" onclick="toast('Label rak ${j(m.code)} siap dicetak')">Label</button><button class="mb" onclick="openIns(null,'${j(m.code)}')">Pasang</button></div></div>`}).join(''):`<div class="empty">${mats.length?'Tidak ada material yang cocok':'Belum ada stok material di cabang'}</div>`}
 function setS(f){fS=f;rStok()}
 function rKirim(){
   const q=$('qk').value.toLowerCase();$('ck').innerHTML=chips([['ALL','Semua'],['1','Dalam Perjalanan'],['2','Diterima Cabang'],['3','Alokasi Pasang'],['4','Terverifikasi']],fK,'setK');
   const f=ships.filter(s=>(fK==='ALL'||String(s.stg)===fK)&&(s.id.toLowerCase().includes(q)||s.item.toLowerCase().includes(q)||s.mat.toLowerCase().includes(q)));
-  $('lk').innerHTML=f.length?f.map(s=>s.stg<4?card(s):act(s)).join(''):'<div class="empty">Tidak ada kiriman yang cocok</div>';hyd()}
+  $('lk').innerHTML=me&&!lastLoad?SKL:f.length?f.map(s=>s.stg<4?card(s):act(s)).join(''):'<div class="empty">Tidak ada kiriman yang cocok</div>';hyd()}
 function setK(f){fK=f;rKirim()}
 
 /* ───────── Detail kiriman ───────── */
@@ -381,11 +404,16 @@ function receiveFirst(){const s=ships.find(way);s?openD(s.key):toast('Tidak ada 
 
 /* ───────── Peta GIS ───────── */
 function center(){const la=parseFloat(branch&&branch.latitude),lo=parseFloat(branch&&branch.longitude);return isFinite(la)&&isFinite(lo)?[la,lo]:[-8.7072,116.2735]}
-function initMap(){
-  if(!window.L)return toast('Peta butuh koneksi internet saat pertama dibuka');
+/* Pustaka berat (peta, pemindai) dimuat dari server sendiri hanya saat dibutuhkan */
+const _ld={};
+function need(k){if(_ld[k])return _ld[k];
+  const add=(tag,at)=>new Promise((ok,no)=>{const e=Object.assign(document.createElement(tag),at);e.onload=ok;e.onerror=()=>{delete _ld[k];e.remove();no(new Error('Gagal memuat. Periksa koneksi internet lalu coba lagi.'))};document.head.appendChild(e)});
+  return _ld[k]=k==='map'?Promise.all([add('link',{rel:'stylesheet',href:'./vendor/leaflet.css'}),add('script',{src:'./vendor/leaflet.js'})]):add('script',{src:'./vendor/html5-qrcode.min.js'})}
+async function initMap(){
+  try{await need('map')}catch(e){return toast(e.message)}
   if(!map){map=L.map('map',{zoomControl:false}).setView(center(),14);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(map);L.control.zoom({position:'bottomright'}).addTo(map);layer=L.layerGroup().addTo(map)}
   map.invalidateSize();layer.clearLayers();
-  gis.filter(p=>isFinite(p.lat)&&isFinite(p.lng)).forEach(p=>L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div style="width:20px;height:20px;border-radius:50%;background:#0A0A0B;border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.4)"></div>',iconSize:[20,20],iconAnchor:[10,10]})}).bindPopup(`<div style="font:12px Geist,sans-serif;min-width:150px"><b>${h(p.item)}</b><div style="color:#8A8D94">${h(p.loc)}</div><div style="margin-top:4px">${h(p.tech)} · ${h(p.date)}</div>${p.photo?`<img src="${h(p.photo)}" style="width:100%;height:84px;object-fit:cover;border-radius:8px;margin-top:6px">`:''}</div>`).addTo(layer))}
+  gis.filter(p=>isFinite(p.lat)&&isFinite(p.lng)).forEach(p=>L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="mk"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).bindPopup(`<div style="font:13px system-ui,sans-serif;min-width:150px"><b>${h(p.item)}</b><div style="color:#667085">${h(p.loc)}</div><div style="margin-top:4px">${h(p.tech)} · ${h(p.date)}</div>${p.photo?`<img src="${h(p.photo)}" alt="" style="width:100%;height:84px;object-fit:cover;border-radius:8px;margin-top:6px">`:''}</div>`).addTo(layer))}
 async function loadGis(){
   const pts=[];
   const pend=units.filter(u=>STG(u)===3).slice(0,40); // titik yang menunggu verifikasi SPI
@@ -397,7 +425,13 @@ async function loadGis(){
   gis=pts;render();if(tab==='peta')initMap()}
 
 /* ───────── Pindai ───────── */
-function openScan(m){$('o-scan').classList.add('on');setMode(m);if(!window.Html5Qrcode)return;if(!qr)qr=new Html5Qrcode('qr-reader');qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>{const min=Math.min(w,h);const sz=Math.min(260,Math.floor(min*0.82));return{width:sz,height:sz}}},d=>scanned(d),()=>{}).catch(()=>{})}
+const scanOpen=()=>$('o-scan').classList.contains('on');
+async function openScan(m){$('o-scan').classList.add('on');setMode(m);
+  try{await need('qr')}catch(e){return toast('Kamera pemindai belum bisa dimuat. Ketik kode secara manual.')}
+  if(!scanOpen())return;if(!qr)qr=new Html5Qrcode('qr-reader');if(qr.isScanning)return;
+  qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>{const min=Math.min(w,h);const sz=Math.min(260,Math.floor(min*0.82));return{width:sz,height:sz}}},d=>scanned(d),()=>{})
+    .then(()=>{if(!scanOpen()&&qr.isScanning)qr.stop().catch(()=>{})})
+    .catch(()=>{if(scanOpen())toast('Kamera tidak bisa dibuka. Izinkan akses kamera atau ketik kode secara manual.')})}
 function closeScan(){$('o-scan').classList.remove('on');if(qr&&qr.isScanning)qr.stop().catch(()=>{})}
 function setMode(m){mode=m;$('m1').className=m==='stok'?'on':'';$('m2').className=m==='sj'?'on':''}
 function manual(e){e.preventDefault();scanned($('mc').value.trim())}
@@ -411,22 +445,32 @@ async function openShip(c){const s=ships.find(x=>x.id.toLowerCase()===c.toLowerC
   catch(e){toast(`Surat jalan ${c} tidak ditemukan`)}}
 
 /* ───────── Catat pemasangan ───────── */
-function openIns(t,c,sid){allocId=sid||null;if(t)$('it').value=t;if(c)$('im').value=c;const n=$('inote'),s=sid&&ships.find(x=>x.key===sid);n.style.display=sid?'inline-flex':'none';n.textContent=sid?`Alokasi untuk kiriman ${s?s.id:sid}`:'';$('o-ins').classList.add('on')}
+function openIns(t,c,sid){allocId=sid||null;if(t)$('it').value=t;if(c)$('im').value=c;const n=$('inote'),s=sid&&ships.find(x=>x.key===sid);n.style.display=sid?'inline-flex':'none';n.textContent=sid?`Alokasi untuk kiriman ${s?s.id:sid}`:'';$('o-ins').classList.add('on');if(!gpsOk)gps(true)}
 function closeIns(){$('o-ins').classList.remove('on')}
-function gps(){if(!navigator.geolocation)return toast('Perangkat tidak mendukung GPS');navigator.geolocation.getCurrentPosition(p=>{$('la').value=p.coords.latitude.toFixed(5);$('ln').value=p.coords.longitude.toFixed(5);gpsAcc=p.coords.accuracy;toast('Koordinat terkunci')},()=>toast('Lokasi tidak bisa diakses. Isi koordinat manual.'),{enableHighAccuracy:true,timeout:8000})}
-function stamp(ev){const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=e=>{const im=new Image();im.onload=()=>{const c=$('cv'),x=c.getContext('2d'),k=im.width>840?840/im.width:1;c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);x.drawImage(im,0,0,c.width,c.height);
+/* Koordinat bukti harus dari GPS perangkat; isian awal (titik kantor cabang) tidak boleh ikut terkirim sebagai lokasi pemasangan */
+function gpsState(ok,acc){gpsOk=ok;gpsAcc=ok?acc:null;const e=$('gst');if(e){e.className='pl '+(ok?'g':'a');e.textContent=ok?`GPS terkunci ±${Math.round(acc)} m`:'GPS belum terkunci'}}
+function gps(quiet){if(!navigator.geolocation){if(!quiet)toast('Perangkat tidak mendukung GPS');return}
+  navigator.geolocation.getCurrentPosition(p=>{$('la').value=p.coords.latitude.toFixed(6);$('ln').value=p.coords.longitude.toFixed(6);gpsState(true,p.coords.accuracy);if(raw)draw();if(!quiet)toast('Koordinat terkunci')},
+    e=>{if(!quiet)toast(e&&e.code===1?'Izin lokasi ditolak. Izinkan akses lokasi di pengaturan browser.':'Lokasi belum didapat. Pastikan GPS HP menyala, lalu coba lagi.')},{enableHighAccuracy:true,timeout:12000,maximumAge:5000})}
+/* Foto diperkecil lewat object URL (hemat memori di HP lama), lalu diberi stempel dari isian formulir saat ini */
+function stamp(ev){const f=ev.target.files[0];if(!f)return;if(!/^image\//.test(f.type)){ev.target.value='';return toast('Berkas harus berupa foto')}
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(url);raw=im;photoAt=new Date();draw();$('drop').style.display='none';$('pv').style.display='block';toast('Foto bukti siap')};
+  im.onerror=()=>{URL.revokeObjectURL(url);ev.target.value='';toast('Foto tidak bisa dibaca. Ambil ulang foto.')};im.src=url}
+function draw(){if(!raw)return;const c=$('cv'),x=c.getContext('2d'),k=raw.width>960?960/raw.width:1;c.width=Math.round(raw.width*k);c.height=Math.round(raw.height*k);x.drawImage(raw,0,0,c.width,c.height);
   const bh=Math.max(64,Math.round(c.height*.15)),y=c.height-bh,a=Math.max(13,Math.round(c.width*.024)),b=Math.max(11,Math.round(c.width*.02));x.fillStyle='rgba(8,8,10,.86)';x.fillRect(0,y,c.width,bh);
-  photoAt=new Date();
-  x.font=`700 ${a}px sans-serif`;x.fillStyle='#fff';x.fillText(`PDAM ${BR()} · ${$('im').value}`,14,y+a+10);x.font=`500 ${b}px sans-serif`;x.fillStyle='#D4D6DB';x.fillText(`${$('it').value} · ${$('la').value}, ${$('ln').value} · ${photoAt.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}`,14,y+a+b+17);
-  photo=c.toDataURL('image/jpeg',.85);$('pi').src=photo;$('drop').style.display='none';$('pv').style.display='block';toast('Foto bukti siap')};im.src=e.target.result};r.readAsDataURL(f)}
-function clrPhoto(){photo=null;photoAt=null;$('if').value='';$('pv').style.display='none';$('drop').style.display='block'}
+  x.font=`700 ${a}px sans-serif`;x.fillStyle='#fff';x.fillText(`PDAM ${BR()} · ${$('im').value}`,14,y+a+10,c.width-28);x.font=`500 ${b}px sans-serif`;x.fillStyle='#D4D6DB';x.fillText(`${$('it').value} · ${$('la').value}, ${$('ln').value} · ${(photoAt||new Date()).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})}`,14,y+a+b+17,c.width-28);
+  photo=c.toDataURL('image/jpeg',.82);$('pi').src=photo}
+function clrPhoto(){photo=null;photoAt=null;raw=null;$('if').value='';$('pv').style.display='none';$('drop').style.display='flex'}
 /* Simpan → POST /branch/allocations (1 unit) lalu POST /branch/evidence (foto + GPS). Stok cabang berkurang di server. */
 function saveIns(e){e.preventDefault();const form=e.target;busy($('ins-btn'),async()=>{
   const code=$('im').value,m=mats.find(x=>x.code===code);if(!m||m.qty<1)return toast(`Stok ${code} kosong. Terima SJ lebih dulu.`);
   const sh=allocId?ships.find(x=>x.key===allocId):null;
   if(allocId&&sh&&sh.mat!==code)return toast(`Material harus ${sh.mat} sesuai kiriman`);
   if(!photo)return toast('Foto bukti wajib dilampirkan');
-  const lat=parseFloat($('la').value),lng=parseFloat($('ln').value);if(!isFinite(lat)||!isFinite(lng))return toast('Koordinat GPS tidak valid');
+  const lat=parseFloat($('la').value),lng=parseFloat($('ln').value);if(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return toast('Koordinat GPS tidak valid');
+  if(!gpsOk)return toast('GPS belum terkunci. Tekan "Gunakan lokasi saya" di lokasi pemasangan.');
+  draw(); // stempel foto disamakan dengan material, petugas, dan koordinat yang dikirim
   const pool=(sh?sh.units:units.filter(u=>u.itemCode===code)).filter(READY);
   if(!pool.length)return toast(`Tidak ada unit ${code} yang siap dipasang. Terima SJ lebih dulu.`);
   const my=await api('/branch/my-allocations').catch(()=>({data:[]}));
@@ -435,7 +479,8 @@ function saveIns(e){e.preventDefault();const form=e.target;busy($('ins-btn'),asy
   for(const u of pool){const a=open.find(x=>x.trackingUuid===u.uuid);if(a){unit=u;allocationId=a.allocationId;break}}
   if(!unit){unit=pool.find(u=>!u.installedQuantity)||pool[0];const a=await post('/branch/allocations',{trackingUuid:unit.uuid,quantity:1});allocationId=a.id}
   const t=$('it').value,tech=TECHS.find(x=>x.name===t);
-  await post('/branch/evidence',{allocationId,photoBase64:photo,latitude:lat,longitude:lng,gpsAccuracy:gpsAcc,clientCaptureTime:(photoAt||new Date()).toISOString(),idempotencyKey:uid(),technicianNames:t,technicianIds:tech?String(tech.id):undefined,locationNote:$('il').value.trim()});
+  const iq=parseInt($('iq').value)||0;
+  await post('/branch/evidence',{allocationId,installedQty:iq,photoBase64:photo,latitude:lat,longitude:lng,gpsAccuracy:gpsAcc,clientCaptureTime:(photoAt||new Date()).toISOString(),idempotencyKey:uid(),technicianNames:t,technicianIds:tech?String(tech.id):undefined,locationNote:$('il').value.trim()});
   closeIns();clrPhoto();form.reset();applyDefaults();await load();go('peta');
   const ns=sh&&ships.find(x=>x.key===sh.key);
   toast(ns&&ns.stg===3?`Semua unit ${ns.id} dialokasikan. Menunggu verifikasi.`:`Pemasangan oleh ${t} tersimpan`)})}
@@ -448,8 +493,8 @@ function rProfile(){
   let m='auto';try{m=localStorage.getItem('pdam-theme')||'auto'}catch(e){}
   const th=$('thseg');if(th)th.innerHTML=[['light','Terang'],['dark','Gelap'],['auto','Otomatis']].map(([k,l])=>`<button class="${k===m?'on':''}" onclick="setTheme('${k}')">${l}</button>`).join('');
   const proc=ships.filter(s=>s.stg<4).length,wait=ships.filter(s=>s.stg===3).length;
-  const ps=$('pf-sum');if(ps)ps.innerHTML=[['Unit terpasang bulan ini',`${inst} dari ${TARGET}`],['Titik di peta',gis.length],['Kiriman dalam proses',proc],['Menunggu verifikasi',wait]].map(([a,b])=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`).join('')+`<button class="bk" style="height:46px;font-size:14px;margin-top:8px" onclick="go('peta')">Buka peta pemasangan</button>`;
-  const pt=$('pf-team');if(pt)pt.innerHTML=TECH.length?TECH.map(t=>{const n=gis.filter(g=>String(g.tech).includes(t)).length;return `<button class="pr" onclick="openIns('${j(t)}')"><span class="av" style="width:36px;height:36px;font-size:13px">${h(t[0]||'?')}</span><span style="flex:1"><b>${h(t)}</b></span><small>${n?n+' terpasang':'Siap tugas'}</small></button>`}).join(''):'<div class="sm" style="padding:14px 0">Belum ada petugas terdaftar</div>';
+  const ps=$('pf-sum');if(ps)ps.innerHTML=[['Unit terpasang bulan ini',`${inst} dari ${TARGET}`],['Titik di peta',gis.length],['Kiriman dalam proses',proc],['Menunggu verifikasi',wait]].map(([a,b])=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`).join('')+`<button class="bk ol" style="height:44px;font-size:14px;margin-top:8px;background:var(--cd);box-shadow:none" onclick="go('peta')">Buka peta pemasangan</button>`;
+  const pt=$('pf-team');if(pt)pt.innerHTML=TECH.length?TECH.map(t=>{const n=gis.filter(g=>String(g.tech).includes(t)).length;return `<button class="pr" onclick="openIns('${j(t)}')"><span class="av" style="width:34px;height:34px;font-size:12.5px;background:var(--cd);color:var(--ink)">${h(t[0]||'?')}</span><span style="flex:1"><b>${h(t)}</b></span><small>${n?n+' terpasang':'Siap tugas'}</small></button>`}).join(''):'<div class="sm" style="padding:14px 0">Belum ada petugas terdaftar</div>';
 }
 function rUser(){
   if(!me)return;
@@ -464,14 +509,15 @@ function rUser(){
   if($('stok-sub'))$('stok-sub').textContent='Sisa fisik di '+BR();
   document.title=`PDAM ${BR()} — Monitoring Aksesoris`;
 }
-function applyDefaults(){const [la,lo]=center();if($('la'))$('la').value=la.toFixed(5);if($('ln'))$('ln').value=lo.toFixed(5);gpsAcc=null}
+function applyDefaults(){const [la,lo]=center();if($('la'))$('la').value=la.toFixed(5);if($('ln'))$('ln').value=lo.toFixed(5);gpsState(false)}
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyTheme);
 
 /* ───────── Sesi & pemuatan data ───────── */
 function showLogin(){$('o-login')?.classList.add('on')}
 function hideLogin(){$('o-login')?.classList.remove('on')}
+function tpw(){const i=$('lp'),s=i.type==='password';i.type=s?'text':'password';$('lpt').textContent=s?'Sembunyikan':'Lihat'}
 function login(e){e.preventDefault();busy($('lbtn'),async()=>{const r=await post('/auth/login',{username:$('lu').value.trim(),password:$('lp').value});me=r.user;$('lp').value='';await afterLogin();toast('Selamat datang, '+(me.fullName||me.username))})}
-async function logout(){try{await post('/auth/logout')}catch(e){}me=null;branch=null;units=[];mats=[];ships=[];gis=[];try{localStorage.removeItem('pdam-cache')}catch(e){}render();go('home');showLogin()}
+async function logout(){if(!confirm('Keluar dari aplikasi?'))return;try{await post('/auth/logout')}catch(e){}me=null;branch=null;units=[];mats=[];ships=[];gis=[];try{localStorage.removeItem('pdam-cache')}catch(e){}render();go('home');showLogin()}
 async function afterLogin(){hideLogin();if(me.branchId){branch=await api('/branches/'+me.branchId).catch(()=>null);if(branch&&branch.data)branch=branch.data}rUser();applyDefaults();if(map)map.setView(center(),14);await load()}
 async function load(){
   const [st,tr,tc]=await Promise.all([api('/branch-stocks'),api('/tracking?limit=1000'),api('/users/technicians').catch(()=>[])]);
@@ -483,7 +529,8 @@ async function load(){
   try{localStorage.setItem('pdam-cache',JSON.stringify({me,branch,mats,units,TECHS,t:lastLoad}))}catch(e){}
   render();loadGis();
 }
-function fromCache(){try{const c=JSON.parse(localStorage.getItem('pdam-cache')||'null');if(!c)return false;({me,branch,mats,units,TECHS}=c);ships=group(units);TECH=TECHS.map(t=>t.name);rUser();applyDefaults();render();return true}catch(e){return false}}
+/* Data offline disimpan paling lama 72 jam, lalu dihapus */
+function fromCache(){try{const c=JSON.parse(localStorage.getItem('pdam-cache')||'null');if(!c)return false;if(!c.t||Date.now()-c.t>72*3600*1000){localStorage.removeItem('pdam-cache');return false}lastLoad=c.t;({me,branch,mats,units,TECHS}=c);ships=group(units);TECH=TECHS.map(t=>t.name);rUser();applyDefaults();render();return true}catch(e){return false}}
 async function boot(){
   applyTheme();
   render();
@@ -500,6 +547,7 @@ async function boot(){
     }else showLogin();
   }
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&scanOpen())closeScan()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me&&Date.now()-lastLoad>60000)load().catch(()=>{})});
 window.addEventListener('online',()=>{if(me)load().then(()=>toast('Kembali online — data diperbarui')).catch(()=>{})});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}));

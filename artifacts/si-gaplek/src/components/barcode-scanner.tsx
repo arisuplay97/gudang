@@ -32,52 +32,79 @@ export function BarcodeScanner({
     const cooldownRef = useRef(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
+    // Callback terbaru disimpan di ref supaya render ulang induk (mis. saat mengetik kode manual)
+    // tidak me-restart kamera.
+    const onDetectedRef = useRef(onDetected);
+    onDetectedRef.current = onDetected;
+    const continuousRef = useRef(continuous);
+    continuousRef.current = continuous;
+    // Nomor sesi: start() yang selesai setelah scanner ditutup akan langsung dimatikan.
+    const sessionRef = useRef(0);
+
+    const releaseScanner = useCallback(async (scanner: Html5Qrcode | null) => {
+        if (!scanner) return;
+        try {
+            if (scanner.isScanning) await scanner.stop();
+        } catch {
+            // ignore
+        }
+        try {
+            scanner.clear();
+        } catch {
+            // ignore
+        }
+    }, []);
+
     const startScanner = useCallback(async () => {
+        const session = ++sessionRef.current;
         setState("init");
         setErrorMsg("");
+        cooldownRef.current = false;
 
         const el = document.getElementById(elementId);
         if (!el) return;
 
+        const previous = scannerRef.current;
+        scannerRef.current = null;
+        await releaseScanner(previous);
+        if (session !== sessionRef.current) return;
+
+        const scanner = new Html5Qrcode(elementId);
+        scannerRef.current = scanner;
+
         try {
-            // Clean up any existing instance first
-            if (scannerRef.current) {
-                try {
-                    await scannerRef.current.stop();
-                } catch {}
-                try {
-                    scannerRef.current.clear();
-                } catch {}
-                scannerRef.current = null;
-            }
-
-            const scanner = new Html5Qrcode(elementId);
-            scannerRef.current = scanner;
-
             await scanner.start(
                 { facingMode: "environment" },
                 {
                     fps: 10,
-                    qrbox: 250,
+                    // Kotak pindai mengikuti ukuran tampilan kamera (HP kecil < 250px tidak error).
+                    qrbox: (w: number, h: number) => {
+                        const size = Math.max(120, Math.min(260, Math.floor(Math.min(w, h) * 0.8)));
+                        return { width: size, height: size };
+                    },
                     aspectRatio: 1.0,
                 },
                 async (decodedText) => {
-                    if (cooldownRef.current) return;
+                    if (cooldownRef.current || session !== sessionRef.current) return;
                     cooldownRef.current = true;
 
                     setLastBarcode(decodedText);
 
                     try {
-                        await onDetected(decodedText);
+                        await onDetectedRef.current(decodedText);
+                        if (session !== sessionRef.current) return;
                         setState("success");
-                        // Cooldown: 800ms before next scan
-                        setTimeout(() => {
-                            cooldownRef.current = false;
-                            if (continuous) {
+                        if (continuousRef.current) {
+                            // Jeda 800ms sebelum pindai berikutnya
+                            setTimeout(() => {
+                                if (session !== sessionRef.current) return;
+                                cooldownRef.current = false;
                                 setState("scanning");
-                            }
-                        }, 800);
+                            }, 800);
+                        }
+                        // Mode sekali pindai: cooldown tetap aktif supaya kode yang sama tidak diproses dua kali.
                     } catch (err: any) {
+                        if (session !== sessionRef.current) return;
                         setErrorMsg(err.message || "Barcode tidak cocok atau tidak ditemukan.");
                         setState("error");
                         cooldownRef.current = false;
@@ -88,10 +115,20 @@ export function BarcodeScanner({
                 }
             );
 
+            if (session !== sessionRef.current) {
+                // Ditutup selagi menunggu izin kamera: matikan kamera yang baru menyala.
+                if (scannerRef.current === scanner) scannerRef.current = null;
+                await releaseScanner(scanner);
+                return;
+            }
             setState("scanning");
         } catch (err: any) {
+            if (session !== sessionRef.current) return;
             const msg = err?.message || String(err);
-            if (
+            if (!window.isSecureContext) {
+                setErrorMsg("Kamera hanya bisa dipakai lewat alamat https.");
+            } else if (
+                err?.name === "NotAllowedError" ||
                 msg.includes("NotAllowedError") ||
                 msg.includes("Permission") ||
                 msg.includes("denied")
@@ -100,6 +137,7 @@ export function BarcodeScanner({
                     "Kamera diperlukan untuk melakukan scan barcode. Izinkan akses kamera pada browser/perangkat."
                 );
             } else if (
+                err?.name === "NotFoundError" ||
                 msg.includes("NotFoundError") ||
                 msg.includes("not found") ||
                 msg.includes("Requested device not found")
@@ -107,27 +145,21 @@ export function BarcodeScanner({
                 setErrorMsg(
                     "Kamera tidak tersedia pada perangkat ini. Gunakan pencarian material manual."
                 );
+            } else if (err?.name === "NotReadableError" || msg.includes("NotReadableError")) {
+                setErrorMsg("Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain lalu coba lagi.");
             } else {
                 setErrorMsg(`Gagal membuka kamera: ${msg}`);
             }
             setState("error");
         }
-    }, [onDetected, continuous]);
+    }, [elementId, releaseScanner]);
 
     const stopScanner = useCallback(async () => {
-        try {
-            if (
-                scannerRef.current &&
-                scannerRef.current.getState() === 2 /* SCANNING */
-            ) {
-                await scannerRef.current.stop();
-            }
-            scannerRef.current?.clear();
-        } catch {
-            // ignore
-        }
+        sessionRef.current++;
+        const scanner = scannerRef.current;
         scannerRef.current = null;
-    }, []);
+        await releaseScanner(scanner);
+    }, [releaseScanner]);
 
     useEffect(() => {
         if (open) {

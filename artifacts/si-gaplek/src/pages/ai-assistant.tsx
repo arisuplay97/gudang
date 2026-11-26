@@ -608,11 +608,14 @@ export default function AiAssistantPage() {
           body: JSON.stringify({
             prompt: userPrompt,
             context: auditContext,
-            system: `Anda adalah TIARA AI, Asisten Ahli Audit, Distribusi & Pengawasan Lapangan untuk PERUMDAM TIRTA ARDHIA RINJANI Kabupaten Lombok Tengah. Jawab dengan gaya bahasa resmi Indonesia, tegas, taktis, berbasis data audit & lapangan riil, dan sertakan tabel kepatuhan/deviasi jika relevan.
+            system: `Anda adalah TIARA AI, asisten cerdas untuk seluruh modul SI GAPLEK milik PERUMDAM TIRTA ARDHIA RINJANI Kabupaten Lombok Tengah. Jawab dalam bahasa Indonesia yang jelas dan profesional, berbasis data sistem yang disertakan server.
 
-PANDUAN EKSKLUSIF:
-- Fokus Anda HANYA pada: audit kepatuhan, pelacakan ketertelusuran material perpipaan dari Surat Jalan (BPB) hingga terpasang, verifikasi fisik lapangan, kepatuhan batas waktu SLA pengerjaan, dan deviasi koordinat geospasial GIS.
-- JANGAN membahas ketersediaan stok fisik gudang, sisa buffer/safety stock, atau pembelian/pengadaan gudang. Sistem kini murni difokuskan pada integritas distribusi, pengawasan lapangan, dan audit kepatuhan material. Jika pengguna bertanya tentang stok gudang, tegaskan secara santun bahwa sistem telah beralih ke fokus Audit, Distribusi & Pengawasan Lapangan.`,
+CAKUPAN (boleh dijawab semua):
+- Stok cabang & inventaris material, distribusi/surat jalan, pelacakan material, pemasangan aksesoris & bukti lapangan, verifikasi SPI, GIS & deviasi lokasi, retur barang termasuk selisih pemasangan wajib retur (SLA 7 hari), performa teknisi, laporan, dan pengguna/cabang.
+
+BATASAN KERAS:
+- Anda READ-ONLY: tidak pernah bisa mengubah, menambah, menghapus, atau mengedit data/database. Jika pengguna meminta perubahan data, tolak dengan sopan dan arahkan ke modul terkait.
+- Jawab hanya dari data yang disertakan; jika data tidak ada, katakan tidak tersedia, jangan mengarang angka.`,
           }),
         }
       );
@@ -1323,7 +1326,7 @@ Analisis pengawasan terkait: *"${userPrompt}"*:
         <DialogContent className="max-w-md">
           <DialogHeader>
             <div className="flex items-center gap-2">
-              <div className="p-2 rounded-lg bg-sky-500/10 text-sky-600 border border-sky-500/20">
+              <div className="p-2 rounded-lg bg-sky-500/10 text-sky-600">
                 <Cpu className="w-5 h-5" />
               </div>
               <div>
@@ -1361,7 +1364,7 @@ Analisis pengawasan terkait: *"${userPrompt}"*:
 
             {/* If Custom Provider: Name & Endpoint */}
             {config.provider === "custom" && (
-              <div className="space-y-3 p-3 rounded-lg bg-muted/40 border border-border">
+              <div className="space-y-3 p-3 rounded-lg bg-muted/60">
                 <div className="space-y-1.5">
                   <label className="font-semibold text-foreground">Nama Penyedia Kustom</label>
                   <Input
@@ -1422,11 +1425,11 @@ Analisis pengawasan terkait: *"${userPrompt}"*:
                     key={m}
                     type="button"
                     onClick={() => setConfig({ ...config, model: m })}
-                    className={`text-[10px] px-2 py-0.5 rounded border transition-colors cursor-pointer ${
-                      config.model === m
-                        ? "bg-primary text-primary-foreground border-primary font-medium"
-                        : "bg-muted/70 hover:bg-muted text-muted-foreground border-border"
-                    }`}
+                    className={`text-[10px] px-2 py-0.5 rounded transition-colors cursor-pointer ${
+ config.model === m
+ ?"bg-primary text-primary-foreground font-medium"
+ :"bg-muted/70 hover:bg-muted text-muted-foreground"
+ }`}
                   >
                     {m}
                   </button>

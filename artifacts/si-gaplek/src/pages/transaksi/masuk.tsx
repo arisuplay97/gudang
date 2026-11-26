@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Pencil, Eye, ScanBarcode, Trash2, PackagePlus, FolderOpen, Printer, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { BuktiPenerimaanPrintModal, type BuktiPenerimaanData } from "@/components/print/bukti-penerimaan-print";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { PackagePlus as FormHeaderIcon } from "lucide-react";
 
 interface StockIn {
   id: number;
@@ -252,7 +254,7 @@ export default function BarangMasukPage() {
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
         <Card><CardContent className="p-0">
           <Table>
-            <TableHeader><TableRow className="bg-muted/30"><TableHead>No. Referensi</TableHead><TableHead>Tanggal</TableHead><TableHead>Supplier</TableHead><TableHead className="text-right">Jml Item</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow className="bg-muted/60"><TableHead>No. Referensi</TableHead><TableHead>Tanggal</TableHead><TableHead>Supplier</TableHead><TableHead className="text-right">Jml Item</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
             <TableBody>
               {isLoading ? Array(4).fill(0).map((_, i) => <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell></TableRow>) :
                 !stockIns?.length ? <TableRow><TableCell colSpan={6} className="text-center py-16 text-muted-foreground"><FolderOpen className="w-10 h-10 mx-auto mb-3 opacity-20" /><p className="font-medium">Belum ada transaksi masuk</p><p className="text-xs mt-1">Klik Transaksi Baru untuk memulai</p></TableCell></TableRow> :
@@ -320,14 +322,14 @@ export default function BarangMasukPage() {
       </motion.div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Transaksi Barang Masuk</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5"><Label>No. Referensi *</Label><Input value={form.referenceNumber} onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))} /></div>
+        <DialogContent className={formDialogClass("lg")}>
+          <FormDialogHeader icon={FormHeaderIcon} title="Transaksi Barang Masuk" />
+          <FormDialogBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>No. Referensi <span className="text-rose-500">*</span></Label><Input value={form.referenceNumber} onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))} /></div>
               <div className="space-y-1.5"><Label>Tanggal</Label><Input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))} /></div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5"><Label>Supplier</Label>
                 <Select value={form.supplierId} onValueChange={v => setForm(f => ({ ...f, supplierId: v }))}>
                   <SelectTrigger><SelectValue placeholder="Pilih supplier" /></SelectTrigger>
@@ -343,7 +345,7 @@ export default function BarangMasukPage() {
             </div>
             <div className="space-y-1.5"><Label>Catatan</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>
 
-            <div className="border rounded-lg p-3 space-y-3">
+            <div className="rounded-lg p-3 space-y-3 bg-muted/50">
               <p className="font-medium text-sm flex items-center gap-2"><ScanBarcode className="w-4 h-4" /> Scan Barcode / Tambah Barang</p>
               <Input ref={barcodeRef} value={barcodeInput} onChange={e => setBarcodeInput(e.target.value)} onKeyDown={handleBarcodeKey} placeholder="Scan barcode atau ketik kode dan tekan Enter..." className="font-mono" />
               <div className="flex gap-2">
@@ -357,7 +359,7 @@ export default function BarangMasukPage() {
             </div>
 
             {details.length > 0 && (
-              <div className="border rounded-lg overflow-hidden">
+              <div className="rounded-lg overflow-hidden shadow-[var(--surface-shadow)]">
                 <Table>
                   <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead className="text-right">Qty</TableHead><TableHead className="text-right">Hapus</TableHead></TableRow></TableHeader>
                   <TableBody>
@@ -374,9 +376,9 @@ export default function BarangMasukPage() {
                 </Table>
               </div>
             )}
-          </div>
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button
               variant="secondary"
               onClick={() => saveMutation.mutate(false)}
@@ -392,7 +394,7 @@ export default function BarangMasukPage() {
               <CheckCircle2 className="w-4 h-4" />
               {saveMutation.isPending ? "Menyimpan..." : "Simpan & Tambah Stok"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 

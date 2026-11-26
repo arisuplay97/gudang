@@ -392,7 +392,7 @@ router.get("/branch-stocks/:branchId/:itemId/ledger", requireAuth, async (req, r
     }
 
     // Check branch access if role is CABANG
-    if (req.session.userRole === "CABANG" && req.session.branchId && req.session.branchId !== branchId) {
+    if (req.session.userRole === "CABANG" && req.session.branchId !== branchId) {
       res.status(403).json({ error: "Anda hanya berhak melihat kartu stok cabang Anda sendiri" });
       return;
     }

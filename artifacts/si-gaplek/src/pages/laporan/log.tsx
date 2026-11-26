@@ -78,7 +78,7 @@ export default function LogAktivitasPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead>Waktu</TableHead><TableHead>Pengguna</TableHead><TableHead>Aksi</TableHead>
                   <TableHead>Entitas</TableHead><TableHead>Deskripsi</TableHead>
                 </TableRow>

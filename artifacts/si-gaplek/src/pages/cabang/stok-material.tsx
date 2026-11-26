@@ -171,7 +171,7 @@ function SaaSKpiCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay }}
-      className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border/75 bg-card/90 backdrop-blur-sm p-3.5 shadow-2xs transition-all duration-200 hover:shadow-xs hover:border-border hover:-translate-y-0.5"
+      className="group relative flex flex-col justify-between overflow-hidden rounded-xl bg-card/90 backdrop-blur-sm p-3.5 transition-all duration-200 hover:shadow-xs hover:-translate-y-0.5 shadow-[var(--surface-shadow)]"
     >
       {/* Subtle top edge accent */}
       <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-border to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
@@ -181,7 +181,7 @@ function SaaSKpiCard({
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 truncate">
           {label}
         </span>
-        <div className="w-7 h-7 rounded-lg bg-muted/40 border border-border/40 flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-muted/80 transition-all shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-muted/60 flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-muted/80 transition-all shrink-0">
           <Icon className="w-3.5 h-3.5 stroke-[1.75]" />
         </div>
       </div>
@@ -204,7 +204,7 @@ function SaaSKpiCard({
         {badge && (
           <span
             className={cn(
-              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-medium shrink-0 border select-none",
+              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9.5px] font-medium shrink-0 select-none bg-muted/50",
               badge.variant === "warning" &&
                 "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-semibold",
               badge.variant === "success" &&
@@ -247,7 +247,7 @@ function StockStatusBadge({
           "inline-flex items-center gap-1.5 rounded-md font-medium tracking-tight transition-all select-none",
           size === "sm" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]",
           "bg-emerald-500/[0.08] text-emerald-800 dark:text-emerald-300",
-          "border border-emerald-500/25 dark:border-emerald-500/35 shadow-[0_1px_2px_rgba(16,185,129,0.04)]",
+          "shadow-[0_1px_2px_rgba(16,185,129,0.04)]",
           className
         )}
       >
@@ -264,7 +264,7 @@ function StockStatusBadge({
           "inline-flex items-center gap-1.5 rounded-md font-medium tracking-tight transition-all select-none",
           size === "sm" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]",
           "bg-amber-500/[0.08] text-amber-800 dark:text-amber-300",
-          "border border-amber-500/30 dark:border-amber-500/40 shadow-[0_1px_2px_rgba(245,158,11,0.05)]",
+          "shadow-[0_1px_2px_rgba(245,158,11,0.05)]",
           className
         )}
       >
@@ -283,7 +283,7 @@ function StockStatusBadge({
         "inline-flex items-center gap-1.5 rounded-md font-medium tracking-tight transition-all select-none",
         size === "sm" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]",
         "bg-rose-500/[0.08] text-rose-800 dark:text-rose-300",
-        "border border-rose-500/25 dark:border-rose-500/35 shadow-[0_1px_2px_rgba(244,63,94,0.04)]",
+        "shadow-[0_1px_2px_rgba(244,63,94,0.04)]",
         className
       )}
     >
@@ -673,7 +673,7 @@ export default function StokMaterialCabangPage() {
               <button
                 onClick={() => setStatusFilter("all")}
                 className={cn(
-                  "px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all border",
+                  "px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all bg-muted/50",
                   statusFilter === "all"
                     ? "bg-foreground text-background border-foreground font-semibold"
                     : "bg-card text-muted-foreground border-border/70"
@@ -684,7 +684,7 @@ export default function StokMaterialCabangPage() {
               <button
                 onClick={() => setStatusFilter("safe")}
                 className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all border",
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all bg-muted/50",
                   statusFilter === "safe"
                     ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
                     : "bg-card text-muted-foreground border-border/70"
@@ -696,7 +696,7 @@ export default function StokMaterialCabangPage() {
               <button
                 onClick={() => setStatusFilter("low")}
                 className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all border",
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all bg-muted/50",
                   statusFilter === "low"
                     ? "bg-amber-600 text-white border-amber-600 font-semibold"
                     : "bg-card text-muted-foreground border-border/70"
@@ -708,7 +708,7 @@ export default function StokMaterialCabangPage() {
               <button
                 onClick={() => setStatusFilter("out")}
                 className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all border",
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all bg-muted/50",
                   statusFilter === "out"
                     ? "bg-rose-600 text-white border-rose-600 font-semibold"
                     : "bg-card text-muted-foreground border-border/70"
@@ -729,7 +729,7 @@ export default function StokMaterialCabangPage() {
             {loadingStocks ? (
               <div className="space-y-2.5">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-28 rounded-2xl bg-muted/40 animate-pulse border border-border/50" />
+                  <div key={i} className="h-28 rounded-2xl bg-muted/60 animate-pulse" />
                 ))}
               </div>
             ) : filteredRows.length === 0 ? (
@@ -780,7 +780,7 @@ export default function StokMaterialCabangPage() {
               <span className="text-xs font-semibold tracking-wider uppercase text-muted-foreground">
                 Inventaris & Pergudangan Cabang
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary">
                 Ledger & Safety Stock Aktif
               </span>
             </div>
@@ -901,7 +901,7 @@ export default function StokMaterialCabangPage() {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15 }}
-          className="rounded-2xl p-4 bg-card text-card-foreground border border-border/80 shadow-xs space-y-3"
+          className="rounded-2xl p-4 bg-card text-card-foreground space-y-3 shadow-[var(--surface-shadow)]"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Search Input */}
@@ -911,7 +911,7 @@ export default function StokMaterialCabangPage() {
                 placeholder="Cari nama aksesoris, kode material, cabang..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="h-9 pl-9 pr-8 text-xs bg-muted/20 border-border/80 focus:border-primary"
+                className="h-9 pl-9 pr-8 text-xs bg-muted/60 border-border/80 focus:border-primary"
               />
               {searchTerm && (
                 <button
@@ -928,7 +928,7 @@ export default function StokMaterialCabangPage() {
               {/* Branch Selector (if admin/gudang/spi) */}
               {user?.role !== "CABANG" && (
                 <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
-                  <SelectTrigger className="h-9 text-xs w-[170px] bg-muted/20 border-border/80">
+                  <SelectTrigger className="h-9 text-xs w-[170px] bg-muted/60 border-border/80">
                     <SelectValue placeholder="Pilih Cabang" />
                   </SelectTrigger>
                   <SelectContent>
@@ -944,7 +944,7 @@ export default function StokMaterialCabangPage() {
 
               {/* Category Selector */}
               <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                <SelectTrigger className="h-9 text-xs w-[160px] bg-muted/20 border-border/80">
+                <SelectTrigger className="h-9 text-xs w-[160px] bg-muted/60 border-border/80">
                   <SelectValue placeholder="Semua Kategori" />
                 </SelectTrigger>
                 <SelectContent>
@@ -959,7 +959,7 @@ export default function StokMaterialCabangPage() {
 
               {/* Status Selector Dinamis */}
               <Select value={statusFilter} onValueChange={(val: any) => setStatusFilter(val)}>
-                <SelectTrigger className="h-9 text-xs w-[150px] bg-muted/20 border-border/80">
+                <SelectTrigger className="h-9 text-xs w-[150px] bg-muted/60 border-border/80">
                   <SelectValue placeholder="Status Stok" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1047,12 +1047,12 @@ export default function StokMaterialCabangPage() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="rounded-2xl border border-border/80 bg-card text-card-foreground shadow-xs overflow-hidden"
+          className="rounded-2xl bg-card text-card-foreground overflow-hidden shadow-[var(--surface-shadow)]"
         >
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40 border-b border-border/80">
+                <TableRow className="bg-muted/60 hover:bg-muted/40 border-b border-border/80">
                   <TableHead className="w-12 text-center text-xs font-semibold uppercase text-muted-foreground">
                     No
                   </TableHead>
@@ -1192,7 +1192,7 @@ export default function StokMaterialCabangPage() {
 
                         {/* Cabang */}
                         <TableCell className="font-medium text-xs">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 text-foreground text-xs font-medium border border-border/40">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/60 text-foreground text-xs font-medium">
                             <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
                             {row.branchName}
                           </span>
@@ -1213,7 +1213,7 @@ export default function StokMaterialCabangPage() {
                         {/* Kategori */}
                         <TableCell className="text-xs">
                           {row.categoryName ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-secondary text-secondary-foreground border border-border/30">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-secondary text-secondary-foreground">
                               {row.categoryName}
                             </span>
                           ) : (
@@ -1252,7 +1252,7 @@ export default function StokMaterialCabangPage() {
                                       ? "bg-rose-500/10 text-rose-700 dark:text-rose-400 font-semibold"
                                       : row.runoutDays <= 7
                                       ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium"
-                                      : "text-muted-foreground/80 bg-muted/40"
+                                      : "text-muted-foreground/80 bg-muted/60"
                                   )}
                                   title={`Laju pemasangan: ${row.dailyBurnRate || 0} unit/hari (30 hari terakhir: ${row.usage30d || 0} unit)`}
                                 >
@@ -1270,7 +1270,7 @@ export default function StokMaterialCabangPage() {
 
                         {/* Batas Minimum Dinamis */}
                         <TableCell className="text-right">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-muted/50 text-muted-foreground border border-border/40">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-xs font-semibold bg-muted/50 text-muted-foreground">
                             {minStockVal}
                           </span>
                         </TableCell>
@@ -1320,7 +1320,7 @@ export default function StokMaterialCabangPage() {
           </div>
 
           {/* Table Footer info */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-border/80 bg-muted/20 text-xs text-muted-foreground">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t border-border/80 bg-muted/60 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <Package className="w-4 h-4 text-muted-foreground" />
               <span>
@@ -1343,11 +1343,11 @@ export default function StokMaterialCabangPage() {
 
         {/* ── Detail & Kartu Stok (Ledger) Modal Dialog (Desktop) ── */}
         <Dialog open={!!detailItem && !mobileDrawerOpen} onOpenChange={(open) => !open && setDetailItem(null)}>
-          <DialogContent className="sm:max-w-3xl rounded-2xl border border-border/80 bg-card p-6 max-h-[90vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-3xl rounded-2xl bg-card p-6 max-h-[90vh] overflow-y-auto shadow-[var(--surface-shadow)]">
             <DialogHeader className="space-y-1">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-muted text-muted-foreground border border-border/60">
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-muted text-muted-foreground">
                     {detailItem?.itemCode}
                   </span>
                   <span className="text-xs text-muted-foreground">• {detailItem?.branchName}</span>
@@ -1408,7 +1408,7 @@ export default function StokMaterialCabangPage() {
             {/* TAB 1: INFORMASI & PARAMETER SAFETY STOCK */}
             {activeModalTab === "detail" && detailItem && (
               <div className="space-y-4 py-2">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-muted/30 border border-border/60 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-muted/60 text-xs">
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Cabang Lokasi</span>
                     <span className="font-semibold text-foreground flex items-center gap-1 mt-0.5">
@@ -1443,7 +1443,7 @@ export default function StokMaterialCabangPage() {
                 </div>
 
                 {/* Card Analisis Laju Pemakaian & Estimasi Hari Habis */}
-                <div className="p-4 rounded-xl border border-border/80 bg-muted/20 space-y-3">
+                <div className="p-4 rounded-xl bg-muted/60 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Flame className="w-4 h-4 text-amber-500" />
@@ -1457,7 +1457,7 @@ export default function StokMaterialCabangPage() {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                    <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                    <div className="p-2.5 rounded-lg bg-card shadow-[var(--surface-shadow)]">
                       <span className="text-[10px] text-muted-foreground block">Laju Pemasangan</span>
                       <span className="font-mono font-bold text-sm text-foreground">
                         {detailItem.dailyBurnRate ?? 0}
@@ -1465,7 +1465,7 @@ export default function StokMaterialCabangPage() {
                       <span className="text-[10px] text-muted-foreground ml-1">unit/hari</span>
                     </div>
 
-                    <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                    <div className="p-2.5 rounded-lg bg-card shadow-[var(--surface-shadow)]">
                       <span className="text-[10px] text-muted-foreground block">Pemasangan 30 Hari</span>
                       <span className="font-mono font-bold text-sm text-foreground">
                         {detailItem.usage30d ?? 0}
@@ -1473,7 +1473,7 @@ export default function StokMaterialCabangPage() {
                       <span className="text-[10px] text-muted-foreground ml-1">{detailItem.unitName || "unit"}</span>
                     </div>
 
-                    <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                    <div className="p-2.5 rounded-lg bg-card shadow-[var(--surface-shadow)]">
                       <span className="text-[10px] text-muted-foreground block">Estimasi Stok Habis</span>
                       {detailItem.runoutDays !== null && detailItem.runoutDays !== undefined ? (
                         <span
@@ -1496,7 +1496,7 @@ export default function StokMaterialCabangPage() {
                 </div>
 
                 {/* Card Pengaturan Safety Stock Dinamis */}
-                <div className="p-4 rounded-xl border border-sky-500/20 bg-sky-500/5 space-y-3">
+                <div className="p-4 rounded-xl bg-sky-500/5 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <SlidersHorizontal className="w-4 h-4 text-sky-600" />
@@ -1515,7 +1515,7 @@ export default function StokMaterialCabangPage() {
 
                   <div className="flex items-center gap-3 pt-1">
                     <div className="flex items-center gap-2">
-                      <label className="text-xs font-medium text-foreground whitespace-nowrap">
+                      <label className="text-[13px] font-medium text-foreground whitespace-nowrap">
                         Minimum Stok:
                       </label>
                       <Input
@@ -1523,7 +1523,7 @@ export default function StokMaterialCabangPage() {
                         min="0"
                         value={editMinStockValue}
                         onChange={(e) => setEditMinStockValue(Math.max(0, parseInt(e.target.value) || 0))}
-                        className="w-24 h-8 text-xs font-mono font-bold text-center"
+                        className="w-24 h-8 font-mono font-bold text-center"
                       />
                       <span className="text-xs text-muted-foreground">{detailItem.unitName || "pcs"}</span>
                     </div>
@@ -1545,7 +1545,7 @@ export default function StokMaterialCabangPage() {
                   </div>
                 </div>
 
-                <div className="text-[11px] text-muted-foreground space-y-1 bg-muted/15 p-3 rounded-lg border border-border/40">
+                <div className="text-[11px] text-muted-foreground space-y-1 bg-muted/60 p-3 rounded-lg">
                   <p>
                     • Setiap mutasi masuk dari penerimaan Surat Jalan maupun pengeluaran untuk pemasangan di lapangan akan tercatat otomatis pada <strong>Buku Besar / Kartu Stok Cabang</strong>.
                   </p>
@@ -1563,7 +1563,7 @@ export default function StokMaterialCabangPage() {
             {activeModalTab === "ledger" && detailItem && (
               <div className="space-y-4 py-2">
                 {/* Ringkasan Pergerakan Item */}
-                <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-muted/30 border border-border/60 text-xs">
+                <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-muted/60 text-xs">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
                       <ArrowDownRight className="w-4 h-4" />
@@ -1608,10 +1608,10 @@ export default function StokMaterialCabangPage() {
                 </div>
 
                 {/* Tabel Pergerakan Kartu Stok */}
-                <div className="border border-border/80 rounded-xl overflow-hidden max-h-[340px] overflow-y-auto">
+                <div className="rounded-xl overflow-hidden max-h-[340px] overflow-y-auto shadow-[var(--surface-shadow)]">
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40 hover:bg-muted/40 text-[11px] border-b border-border/80">
+                      <TableRow className="bg-muted/60 hover:bg-muted/40 text-[11px] border-b border-border/80">
                         <TableHead className="w-10 text-center">No</TableHead>
                         <TableHead>Waktu Transaksi</TableHead>
                         <TableHead>Tipe Mutasi</TableHead>
@@ -1656,19 +1656,19 @@ export default function StokMaterialCabangPage() {
                               </TableCell>
                               <TableCell>
                                 {isRollback ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
                                     <RotateCcw className="w-3 h-3" /> Rollback Ditolak SPI
                                   </span>
                                 ) : m.movementType === "RECEIPT" ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                                     <ArrowDownRight className="w-3 h-3" /> Penerimaan Surat Jalan
                                   </span>
                                 ) : m.movementType === "INSTALLATION" ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-400 border border-sky-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-sky-500/10 text-sky-700 dark:text-sky-400">
                                     <Wrench className="w-3 h-3" /> Pemasangan Fisik
                                   </span>
                                 ) : m.movementType === "RETURN" ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/10 text-rose-700 dark:text-rose-400">
                                     <RotateCcw className="w-3 h-3" /> Retur ke Pusat
                                   </span>
                                 ) : (
@@ -1704,7 +1704,6 @@ export default function StokMaterialCabangPage() {
             <DialogFooter className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-border/80">
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => detailItem && handleOpenSingleQrLabel(detailItem)}
                 className="text-xs h-9 gap-1.5 border-border hover:bg-muted"
                 title="Cetak Label Rak QR untuk Material Ini"
@@ -1715,7 +1714,6 @@ export default function StokMaterialCabangPage() {
 
               <Button
                 variant="outline"
-                size="sm"
                 onClick={() => {
                   setDetailItem(null);
                   navigate("/transaksi/retur");
@@ -1728,7 +1726,6 @@ export default function StokMaterialCabangPage() {
 
               <Button
                 variant="default"
-                size="sm"
                 onClick={() => {
                   setDetailItem(null);
                   navigate("/cabang/pemasangan");
