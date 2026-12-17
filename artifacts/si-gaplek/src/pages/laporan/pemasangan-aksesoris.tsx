@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,14 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import {
   FileSpreadsheet,
-  Download,
   Search,
   RotateCcw,
-  Building2,
-  Calendar,
-  Layers,
-  Wrench,
-  CheckCircle2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -42,15 +37,19 @@ const MONTHS = [
   { value: "12", label: "Desember" },
 ];
 
+const currentYear = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Makassar", year: "numeric" }).format());
 const YEARS = [
   { value: "all", label: "Semua Tahun" },
-  { value: "2026", label: "2026" },
-  { value: "2025", label: "2025" },
-  { value: "2024", label: "2024" },
+  ...Array.from({ length: Math.max(3, currentYear - 2023) }, (_, i) => {
+    const year = String(currentYear - i);
+    return { value: year, label: year };
+  }),
 ];
 
 export default function LaporanPemasanganAksesorisPage() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const scoped = user?.role === "CABANG";
 
   const [searchTerm, setSearchTerm] = useState("");
   const [branchFilter, setBranchFilter] = useState("all");
@@ -60,6 +59,7 @@ export default function LaporanPemasanganAksesorisPage() {
   // Fetch branches
   const { data: branchesResponse } = useQuery({
     queryKey: ["branches"],
+    enabled: !scoped,
     queryFn: () => apiFetch<{ data: Array<{ id: number; name: string }> }>("/api/branches"),
   });
 
@@ -72,8 +72,8 @@ export default function LaporanPemasanganAksesorisPage() {
   }, [branchesResponse]);
 
   // Fetch report data
-  const { data: reportResponse, isLoading } = useQuery({
-    queryKey: ["reports/pemasangan-aksesoris", branchFilter, monthFilter, yearFilter, searchTerm],
+  const { data: reportResponse, isLoading, isError } = useQuery({
+    queryKey: ["reports/pemasangan-aksesoris", user?.id, user?.role, user?.branchId, branchFilter, monthFilter, yearFilter, searchTerm],
     queryFn: () => {
       const params = new URLSearchParams();
       if (branchFilter !== "all") params.set("branchId", branchFilter);
@@ -129,9 +129,9 @@ export default function LaporanPemasanganAksesorisPage() {
     }
   };
 
-  const totalItemsCount = useMemo(() => {
-    return reportData.reduce((acc, curr) => acc + (curr.items?.length || 0), 0);
-  }, [reportData]);
+  const totalUnits = reportData.reduce((sum, group) =>
+    sum + group.items.reduce((units, item) => units + Number(item.jumlah), 0), 0);
+  const documents = new Set(reportData.map(group => group.referenceNo)).size;
 
   return (
     <div className="p-4 md:p-6 space-y-5 max-w-7xl mx-auto">
@@ -146,14 +146,14 @@ export default function LaporanPemasanganAksesorisPage() {
             Laporan Pemasangan Aksesoris
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">
-            Rekapitulasi resmi pemakaian & pemasangan aksesoris, pipa, dan valve fisik PDAM Lombok Tengah.
+            Per titik dan tanggal pemasangan (WITA). Termasuk bukti yang menunggu SPI, tanpa bukti ditolak atau dibatalkan.
           </p>
         </div>
 
         <Button
           onClick={handleExportExcel}
           disabled={isLoading || reportData.length === 0}
-          className="gap-2 shadow-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+          className="gap-2 shadow-xs"
         >
           <FileSpreadsheet className="w-4 h-4" />
           Export Excel (.xlsx)
@@ -175,7 +175,7 @@ export default function LaporanPemasanganAksesorisPage() {
           </div>
 
           {/* 2. Filter Cabang */}
-          <Select value={branchFilter} onValueChange={setBranchFilter}>
+          {scoped ? <Input readOnly aria-label="Cabang" value={user?.branchName || "Cabang saya"} className="h-8 text-xs" /> : <Select value={branchFilter} onValueChange={setBranchFilter}>
             <SelectTrigger className="bg-background h-8 text-xs">
               <SelectValue placeholder="Semua Cabang" />
             </SelectTrigger>
@@ -187,7 +187,7 @@ export default function LaporanPemasanganAksesorisPage() {
                 </SelectItem>
               ))}
             </SelectContent>
-          </Select>
+          </Select>}
 
           {/* 3. Filter Bulan */}
           <Select value={monthFilter} onValueChange={setMonthFilter}>
@@ -248,12 +248,12 @@ export default function LaporanPemasanganAksesorisPage() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="text-xs">
-              {reportData.length} Pekerjaan / SPK
+              {documents} surat jalan · {reportData.length} titik
             </Badge>
             <Badge variant="secondary" className="text-xs font-mono">
-              {totalItemsCount} Aksesoris Terpasang
+              {totalUnits} unit terpasang
             </Badge>
           </div>
         </div>
@@ -267,7 +267,7 @@ export default function LaporanPemasanganAksesorisPage() {
                   NO
                 </TableHead>
                 <TableHead className="w-32 text-center font-bold text-xs uppercase text-foreground border-r border-border/60">
-                  TANGGAL AMBIL
+                  TANGGAL DITERIMA
                 </TableHead>
                 <TableHead className="min-w-[200px] font-bold text-xs uppercase text-foreground border-r border-border/60">
                   NAMA AKSESORIS
@@ -303,6 +303,8 @@ export default function LaporanPemasanganAksesorisPage() {
                       </TableCell>
                     </TableRow>
                   ))
+              ) : isError ? (
+                <TableRow><TableCell colSpan={9} className="text-center text-destructive">Gagal memuat laporan pemasangan. Coba muat ulang.</TableCell></TableRow>
               ) : reportData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="py-12 text-center text-xs text-muted-foreground">

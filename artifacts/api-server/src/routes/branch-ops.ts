@@ -6,7 +6,7 @@
  * 26 (Idempotency), 27 (Race Condition)
  */
 import { Router, type IRouter } from "express";
-import { eq, and, sql, desc, or, ilike } from "drizzle-orm";
+import { eq, and, sql, desc, or, inArray, isNull } from "drizzle-orm";
 import crypto from "crypto";
 import {
     db,
@@ -21,16 +21,53 @@ import {
     branchesTable,
     usersTable,
     warehousesTable,
-    branchStocksTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../lib/auth";
 import { auditCrossDistrictEvidence } from "../lib/geo-districts";
-import { recordBranchStockMovement } from "./branch-stocks";
+import {
+    availableLines, installationDeadline, loadProgress, lockLine, moveStock,
+    OperationError, receiptFields, syncPoint, type Transaction,
+} from "../lib/installation";
 
 const router: IRouter = Router();
 
-const SLA_DAYS = 7;
 const MISMATCH_THRESHOLD_METERS = 100; // configurable
+const validUuid = (id: unknown) => typeof id === "string" && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id);
+
+router.use("/branch", requireAuth, (req, res, next) => {
+    if (req.session.userRole === "CABANG" && !req.session.branchId) {
+        res.status(403).json({ error: "Akun belum terhubung ke cabang." });
+        return;
+    }
+    next();
+});
+
+async function lockShipment(tx: Transaction, id: number, branchId: number) {
+    const [shipment] = await tx.select().from(stockOutTable).where(eq(stockOutTable.id, id)).for("update");
+    if (!shipment || shipment.destinationBranchId !== branchId || shipment.status !== "DIKIRIM") {
+        throw new OperationError("Surat jalan tidak aktif atau cabang tujuan tidak sesuai.");
+    }
+    const [receipt] = await tx.select({ id: materialReceiptsTable.id }).from(materialReceiptsTable)
+        .where(eq(materialReceiptsTable.transactionId, id));
+    if (receipt) throw new OperationError("Surat jalan sudah diterima.");
+    return shipment;
+}
+
+function receiptSummary(units: { txItemId: number; receivedAt: Date | null }[], items: { id: number; quantity: number }[]) {
+    const counts = new Map<number, number>();
+    for (const u of units) counts.set(u.txItemId, (counts.get(u.txItemId) || 0) + 1);
+    const quantities = new Map(items.map(item => [item.id, item.quantity]));
+    let totalUnits = 0, receivedUnits = 0;
+    for (const u of units) {
+        const quantity = counts.get(u.txItemId) === 1 ? quantities.get(u.txItemId) ?? 1 : 1;
+        totalUnits += quantity;
+        if (u.receivedAt) receivedUnits += quantity;
+    }
+    const pendingUnits = totalUnits - receivedUnits;
+    const isFullyReceived = totalUnits > 0 && pendingUnits === 0;
+    return { totalUnits, receivedUnits, pendingUnits, isFullyReceived,
+        receiptStatus: isFullyReceived ? "COMPLETED" : receivedUnits > 0 ? "PARTIAL" : "PENDING" };
+}
 
 // ─── LIST INCOMING SHIPMENTS FOR BRANCH ───
 router.get("/branch/shipments", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
@@ -84,8 +121,8 @@ router.get("/branch/shipments", requireAuth, requireRole("CABANG", "ADMIN"), asy
                 trackingId: materialTrackingTable.id,
                 trackingUuid: materialTrackingTable.uuid,
                 status: materialTrackingTable.status,
-                slaStartAt: materialTrackingTable.slaStartAt,
-                slaDeadlineAt: materialTrackingTable.slaDeadlineAt,
+                slaStartAt: materialTrackingTable.receivedAt,
+                slaDeadlineAt: installationDeadline,
                 receivedAt: materialTrackingTable.receivedAt,
                 receivedBy: materialTrackingTable.receivedBy,
                 receivedByName: usersTable.fullName,
@@ -101,25 +138,10 @@ router.get("/branch/shipments", requireAuth, requireRole("CABANG", "ADMIN"), asy
             .where(eq(stockOutItemsTable.stockOutId, s.id))
             .orderBy(materialTrackingTable.id);
 
-        const totalUnits = trackingUnits.length;
-        const receivedUnits = trackingUnits.filter(u => u.status !== "MENUNGGU_DITERIMA" || !!u.receivedAt).length;
-        const pendingUnits = totalUnits - receivedUnits;
-
-        let receiptStatus = "PENDING";
-        if (totalUnits > 0 && pendingUnits === 0) {
-            receiptStatus = "COMPLETED";
-        } else if (receivedUnits > 0) {
-            receiptStatus = "PARTIAL";
-        }
-
         return {
             ...s,
             items: itemsSummary,
-            totalUnits,
-            receivedUnits,
-            pendingUnits,
-            receiptStatus,
-            isFullyReceived: totalUnits > 0 && pendingUnits === 0,
+            ...receiptSummary(trackingUnits, itemsSummary),
             units: trackingUnits,
         };
     }));
@@ -130,7 +152,7 @@ router.get("/branch/shipments", requireAuth, requireRole("CABANG", "ADMIN"), asy
 // ─── GET DETAIL SHIPMENT (BY QR TOKEN, REF NO, OR ID) ───
 router.get("/branch/shipment/:tokenOrId", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
     const param = req.params.tokenOrId;
-    const isNum = !isNaN(parseInt(param));
+    const isNum = /^\d+$/.test(param) && Number(param) <= 2147483647;
 
     const [shipment] = await db
         .select({
@@ -171,8 +193,8 @@ router.get("/branch/shipment/:tokenOrId", requireAuth, requireRole("CABANG", "AD
             trackingId: materialTrackingTable.id,
             trackingUuid: materialTrackingTable.uuid,
             status: materialTrackingTable.status,
-            slaStartAt: materialTrackingTable.slaStartAt,
-            slaDeadlineAt: materialTrackingTable.slaDeadlineAt,
+            slaStartAt: materialTrackingTable.receivedAt,
+            slaDeadlineAt: installationDeadline,
             receivedAt: materialTrackingTable.receivedAt,
             receivedBy: materialTrackingTable.receivedBy,
             receivedByName: usersTable.fullName,
@@ -200,25 +222,10 @@ router.get("/branch/shipment/:tokenOrId", requireAuth, requireRole("CABANG", "AD
         .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
         .where(eq(stockOutItemsTable.stockOutId, shipment.id));
 
-    const totalUnits = trackingUnits.length;
-    const receivedUnits = trackingUnits.filter(u => u.status !== "MENUNGGU_DITERIMA" || !!u.receivedAt).length;
-    const pendingUnits = totalUnits - receivedUnits;
-
-    let receiptStatus = "PENDING";
-    if (totalUnits > 0 && pendingUnits === 0) {
-        receiptStatus = "COMPLETED";
-    } else if (receivedUnits > 0) {
-        receiptStatus = "PARTIAL";
-    }
-
     res.json({
         shipment,
         items: itemsSummary,
-        totalUnits,
-        receivedUnits,
-        pendingUnits,
-        receiptStatus,
-        isFullyReceived: totalUnits > 0 && pendingUnits === 0,
+        ...receiptSummary(trackingUnits, itemsSummary),
         units: trackingUnits,
     });
 });
@@ -226,12 +233,12 @@ router.get("/branch/shipment/:tokenOrId", requireAuth, requireRole("CABANG", "AD
 // ─── RECEIVE SINGLE UNIT VIA SCAN (ENFORCES NO-RESCAN) ───
 router.post("/branch/receive-unit", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
     const { trackingId, trackingUuid } = req.body;
-    if (!trackingId && !trackingUuid) {
+    if (trackingId ? !/^[1-9]\d*$/.test(String(trackingId)) || Number(trackingId)>2147483647 : !validUuid(trackingUuid)) {
         res.status(400).json({ error: "ID atau UUID unit tracking wajib diisi" });
         return;
     }
 
-    const condition = trackingId 
+    const condition = trackingId
         ? eq(materialTrackingTable.id, parseInt(String(trackingId)))
         : eq(materialTrackingTable.uuid, String(trackingUuid));
 
@@ -259,7 +266,7 @@ router.post("/branch/receive-unit", requireAuth, requireRole("CABANG", "ADMIN"),
     }
 
     // Check branch access (ADMIN can act for destination branch)
-    const userBranchId = req.session.branchId ?? (req.session.userRole === "ADMIN" ? tracking.branchId : null);
+    const userBranchId = req.session.userRole === "ADMIN" ? tracking.branchId : req.session.branchId;
     if (!userBranchId || (req.session.userRole !== "ADMIN" && tracking.branchId !== userBranchId)) {
         res.status(403).json({ error: "Cabang Anda tidak sesuai dengan tujuan pengiriman material ini" });
         return;
@@ -275,15 +282,16 @@ router.post("/branch/receive-unit", requireAuth, requireRole("CABANG", "ADMIN"),
         return;
     }
 
-    const now = new Date();
-
-    // Process receipt
-    await db.transaction(async (tx) => {
-        await tx.update(materialTrackingTable).set({
-            status: "DITERIMA_CABANG",
-            receivedAt: now,
-            receivedBy: req.session.userId,
-        }).where(eq(materialTrackingTable.id, tracking.id));
+    const result = await db.transaction(async (tx) => {
+        const shipment = await lockShipment(tx, tracking.stockOutId, userBranchId);
+        await lockLine(tx, tracking.transactionItemId);
+        const now = new Date();
+        const [received] = await tx.update(materialTrackingTable)
+            .set(receiptFields(now, req.session.userId))
+            .where(and(eq(materialTrackingTable.id, tracking.id),
+                eq(materialTrackingTable.status, "MENUNGGU_DITERIMA"), isNull(materialTrackingTable.receivedAt)))
+            .returning({ id: materialTrackingTable.id });
+        if (!received) throw new OperationError("Unit ini sudah diterima.");
 
         await tx.insert(materialTrackingEventsTable).values({
             trackingId: tracking.id,
@@ -297,62 +305,43 @@ router.post("/branch/receive-unit", requireAuth, requireRole("CABANG", "ADMIN"),
             .select({
                 id: materialTrackingTable.id,
                 status: materialTrackingTable.status,
+                lineId: stockOutItemsTable.id,
+                receivedAt: materialTrackingTable.receivedAt,
+                quantity: stockOutItemsTable.quantity,
             })
             .from(materialTrackingTable)
             .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
             .where(eq(stockOutItemsTable.stockOutId, tracking.stockOutId));
 
-        const totalUnits = allUnits.length;
-        const receivedUnits = allUnits.filter(u => u.id === tracking.id || u.status !== "MENUNGGU_DITERIMA").length;
+        const siblings = allUnits.filter(u => u.lineId === tracking.transactionItemId);
+        const quantity = siblings.length === 1 ? siblings[0].quantity : 1;
+        if (siblings.every(u => u.status !== "MENUNGGU_DITERIMA")) {
+            await tx.update(stockOutItemsTable).set({ receivedAt: now, receivedBy: req.session.userId })
+                .where(eq(stockOutItemsTable.id, tracking.transactionItemId));
+        }
+        const { totalUnits, receivedUnits } = receiptSummary(
+            allUnits.map(u => ({ txItemId: u.lineId, receivedAt: u.receivedAt })),
+            allUnits.map(u => ({ id: u.lineId, quantity: u.quantity })),
+        );
         const remainingUnits = totalUnits - receivedUnits;
 
         // If all units now received, record in materialReceiptsTable
         if (remainingUnits === 0) {
-            const [existingReceipt] = await tx.select().from(materialReceiptsTable)
-                .where(and(
-                    eq(materialReceiptsTable.transactionId, tracking.stockOutId),
-                    eq(materialReceiptsTable.branchId, userBranchId)
-                ));
-            if (!existingReceipt) {
-                const [so] = await tx.select({ qrToken: stockOutTable.qrToken }).from(stockOutTable).where(eq(stockOutTable.id, tracking.stockOutId));
-                await tx.insert(materialReceiptsTable).values({
-                    transactionId: tracking.stockOutId,
-                    qrToken: so?.qrToken || `TX-${tracking.stockOutId}`,
-                    receivedBy: req.session.userId!,
-                    branchId: userBranchId,
-                });
-            }
-        }
-
-        // Increment branch stock for this item
-        const [existingStock] = await tx.select().from(branchStocksTable)
-            .where(and(
-                eq(branchStocksTable.branchId, userBranchId),
-                eq(branchStocksTable.itemId, tracking.itemId)
-            ));
-        const balanceBefore = existingStock ? Number(existingStock.quantity) : 0;
-        const balanceAfter = balanceBefore + 1;
-        if (existingStock) {
-            await tx.update(branchStocksTable)
-                .set({ quantity: sql`${branchStocksTable.quantity} + 1`, updatedAt: new Date() })
-                .where(eq(branchStocksTable.id, existingStock.id));
-        } else {
-            await tx.insert(branchStocksTable).values({
+            await tx.insert(materialReceiptsTable).values({
+                transactionId: tracking.stockOutId,
+                qrToken: shipment.qrToken || `TX-${tracking.stockOutId}`,
+                receivedAt: now,
+                receivedBy: req.session.userId!,
                 branchId: userBranchId,
-                itemId: tracking.itemId,
-                quantity: 1,
             });
         }
 
-        // Catat ke kartu stok cabang (ledger)
-        await recordBranchStockMovement(tx, {
+        await moveStock(tx, {
             branchId: userBranchId,
             itemId: tracking.itemId,
             movementType: "RECEIPT",
             direction: "in",
-            quantity: 1,
-            balanceBefore,
-            balanceAfter,
+            quantity,
             referenceType: "stock_out",
             referenceId: tracking.stockOutId,
             referenceNo: tracking.uuid,
@@ -360,15 +349,16 @@ router.post("/branch/receive-unit", requireAuth, requireRole("CABANG", "ADMIN"),
             notes: `Penerimaan fisik unit material ${tracking.itemName} (${tracking.uuid})`,
         });
 
-        res.json({
+        return {
             message: `Unit "${tracking.itemName}" berhasil diterima di cabang!`,
-            unit: { ...tracking, status: "DITERIMA_CABANG", receivedAt: now.toISOString() },
+            unit: { ...tracking, ...receiptFields(now, req.session.userId), quantity },
             totalUnits,
             receivedUnits,
             remainingUnits,
             isFullyReceived: remainingUnits === 0,
-        });
+        };
     });
+    res.json(result);
 });
 
 // ─── DASHBOARD STATS FOR CABANG ───
@@ -388,19 +378,11 @@ router.get("/branch/dashboard-stats", requireAuth, requireRole("CABANG", "ADMIN"
     if (branchId) trkConditions.push(eq(materialTrackingTable.branchId, branchId));
     const whereTrk = trkConditions.length > 0 ? and(...trkConditions) : undefined;
 
-    const allTracking = await db
-        .select({
-            id: materialTrackingTable.id,
-            status: materialTrackingTable.status,
-            receivedAt: materialTrackingTable.receivedAt,
-        })
-        .from(materialTrackingTable)
-        .where(whereTrk);
-
-    const pendingUnits = allTracking.filter(t => t.status === "MENUNGGU_DITERIMA" || !t.receivedAt).length;
-    const receivedUnits = allTracking.filter(t => ["DITERIMA_CABANG", "MENUNGGU_PEMASANGAN"].includes(t.status)).length;
-    const installedUnits = allTracking.filter(t => ["TERPASANG", "MENUNGGU_VERIFIKASI", "TERVERIFIKASI"].includes(t.status)).length;
-    const verifiedUnits = allTracking.filter(t => t.status === "TERVERIFIKASI").length;
+    const allTracking = await loadProgress(db, and(whereTrk, eq(stockOutTable.status, "DIKIRIM")));
+    const pendingUnits = allTracking.reduce((n, t) => n + (t.receivedAt ? 0 : t.totalQuantity), 0);
+    const receivedUnits = allTracking.reduce((n, t) => n + t.waitingQuantity, 0);
+    const installedUnits = allTracking.reduce((n, t) => n + t.installedQuantity, 0);
+    const verifiedUnits = allTracking.reduce((n, t) => n + t.verifiedQuantity, 0);
 
     const soConditions: any[] = [eq(stockOutTable.status, "DIKIRIM")];
     if (branchId) soConditions.push(eq(stockOutTable.destinationBranchId, branchId));
@@ -427,7 +409,7 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
     if (!qrToken) { res.status(400).json({ error: "QR token atau nomor Surat Jalan wajib diisi" }); return; }
 
     const cleanToken = String(qrToken).trim();
-    const isNum = !isNaN(parseInt(cleanToken));
+    const isNum = /^\d+$/.test(cleanToken) && Number(cleanToken) <= 2147483647;
 
     // Find transaction by QR token, referenceNo, QR-referenceNo, or ID
     const [transaction] = await db.select().from(stockOutTable)
@@ -444,7 +426,7 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
     }
 
     // Validate branch matches (ADMIN can act for destination branch)
-    const userBranchId = req.session.branchId ?? (req.session.userRole === "ADMIN" ? transaction.destinationBranchId : null);
+    const userBranchId = req.session.userRole === "ADMIN" ? transaction.destinationBranchId : req.session.branchId;
     if (!userBranchId || (req.session.userRole !== "ADMIN" && transaction.destinationBranchId !== userBranchId)) {
         res.status(403).json({ error: "Cabang Anda tidak sesuai dengan tujuan pengiriman Surat Jalan ini" });
         return;
@@ -465,14 +447,14 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
         return;
     }
 
-    const now = new Date();
-
-    // Process receipt in transaction
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
+        await lockShipment(tx, transaction.id, userBranchId);
+        const now = new Date();
         // Create receipt record
         const [receipt] = await tx.insert(materialReceiptsTable).values({
             transactionId: transaction.id,
             qrToken: transaction.qrToken || cleanToken,
+            receivedAt: now,
             receivedBy: req.session.userId!,
             branchId: userBranchId,
             idempotencyKey: idempotencyKey ?? null,
@@ -482,41 +464,41 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
         await tx.update(stockOutItemsTable).set({
             receivedAt: now,
             receivedBy: req.session.userId,
-        }).where(eq(stockOutItemsTable.stockOutId, transaction.id));
+        }).where(and(eq(stockOutItemsTable.stockOutId, transaction.id), isNull(stockOutItemsTable.receivedAt)));
 
         // Update all material tracking records for this transaction to DITERIMA_CABANG
         const trackedItems = await tx.select({
             trackingId: materialTrackingTable.id,
             trackingUuid: materialTrackingTable.uuid,
+            lineId: stockOutItemsTable.id,
             status: materialTrackingTable.status,
             itemId: stockOutItemsTable.itemId,
             itemName: itemsTable.name,
         }).from(materialTrackingTable)
             .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
             .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
-            .where(and(
-                eq(stockOutItemsTable.stockOutId, transaction.id),
-                eq(materialTrackingTable.status, "MENUNGGU_DITERIMA")
-            ));
+            .where(eq(stockOutItemsTable.stockOutId, transaction.id));
 
-        for (const item of trackedItems) {
-            await tx.update(materialTrackingTable).set({
-                status: "DITERIMA_CABANG",
-                receivedAt: now,
-                receivedBy: req.session.userId,
-            }).where(eq(materialTrackingTable.id, item.trackingId));
+        const alreadyReceived = new Map<number, number>();
+        const pending = trackedItems.filter(item => {
+            if (item.status === "MENUNGGU_DITERIMA") return true;
+            alreadyReceived.set(item.lineId, (alreadyReceived.get(item.lineId) || 0) + 1);
+            return false;
+        });
+        if (pending.length) {
+            await tx.update(materialTrackingTable).set(receiptFields(now, req.session.userId))
+                .where(inArray(materialTrackingTable.id, pending.map(item => item.trackingId)));
 
-            // Record event
-            await tx.insert(materialTrackingEventsTable).values({
+            await tx.insert(materialTrackingEventsTable).values(pending.map(item => ({
                 trackingId: item.trackingId,
                 eventType: "BRANCH_RECEIVED",
                 userId: req.session.userId,
                 metadata: { receiptId: receipt.id, qrToken: cleanToken, itemName: item.itemName },
-            });
+            })));
         }
 
         // Fetch items breakdown with quantities
-        const items = await tx.select({
+        const lines = await tx.select({
             id: stockOutItemsTable.id,
             itemId: stockOutItemsTable.itemId,
             itemName: itemsTable.name,
@@ -525,42 +507,25 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
         })
         .from(stockOutItemsTable)
         .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
-        .where(eq(stockOutItemsTable.stockOutId, transaction.id));
+        .where(eq(stockOutItemsTable.stockOutId, transaction.id))
+        .orderBy(stockOutItemsTable.itemId);
 
+        const items = lines.map(line => ({
+            ...line, quantity: line.quantity - (alreadyReceived.get(line.id) || 0),
+        })).filter(line => line.quantity > 0 && (!alreadyReceived.has(line.id) || pending.some(p => p.lineId === line.id)));
         const totalQty = items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+        if (!totalQty) throw new OperationError("Tidak ada sisa unit untuk diterima.");
 
         // Update branch stocks for all received items
         for (const itm of items) {
             const qty = Number(itm.quantity) || 0;
             if (qty > 0) {
-                const [existingStock] = await tx.select().from(branchStocksTable)
-                    .where(and(
-                        eq(branchStocksTable.branchId, userBranchId),
-                        eq(branchStocksTable.itemId, itm.itemId)
-                    ));
-                const balanceBefore = existingStock ? Number(existingStock.quantity) : 0;
-                const balanceAfter = balanceBefore + qty;
-                if (existingStock) {
-                    await tx.update(branchStocksTable)
-                        .set({ quantity: sql`${branchStocksTable.quantity} + ${qty}`, updatedAt: new Date() })
-                        .where(eq(branchStocksTable.id, existingStock.id));
-                } else {
-                    await tx.insert(branchStocksTable).values({
-                        branchId: userBranchId,
-                        itemId: itm.itemId,
-                        quantity: qty,
-                    });
-                }
-
-                // Catat ke kartu stok cabang (ledger)
-                await recordBranchStockMovement(tx, {
+                await moveStock(tx, {
                     branchId: userBranchId,
                     itemId: itm.itemId,
                     movementType: "RECEIPT",
                     direction: "in",
                     quantity: qty,
-                    balanceBefore,
-                    balanceAfter,
                     referenceType: "stock_out",
                     referenceId: transaction.id,
                     referenceNo: transaction.referenceNo,
@@ -570,27 +535,36 @@ router.post("/branch/receive", requireAuth, requireRole("CABANG", "ADMIN"), asyn
             }
         }
 
-        res.status(200).json({
+        return {
             message: `Seluruh material pada Surat Jalan ${transaction.referenceNo} (${totalQty} unit) berhasil diterima di cabang!`,
             receipt,
             referenceNo: transaction.referenceNo,
             totalItems: items.length,
             totalQuantity: totalQty,
             items,
-        });
+        };
     });
+    res.json(result);
+});
+
+router.get("/branch/installation-options", requireRole("CABANG", "ADMIN"), async (req, res) => {
+    const scope = req.session.userRole === "CABANG" ? eq(materialTrackingTable.branchId, req.session.branchId) : undefined;
+    const units = await loadProgress(db, and(scope, eq(stockOutTable.status, "DIKIRIM")));
+    res.json({ data: availableLines(units) });
 });
 
 // ─── CREATE INSTALLATION ALLOCATION (Section 12) ───
 router.post("/branch/allocations", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
     const { trackingUuid, quantity, plannedLatitude, plannedLongitude } = req.body;
-    const resolvedQty = parseInt(String(quantity));
-    if (!trackingUuid || !resolvedQty || resolvedQty <= 0) {
-        res.status(400).json({ error: "trackingUuid dan quantity valid wajib diisi" }); return;
+    const resolvedQty = Number(quantity);
+    if (!validUuid(trackingUuid) || !Number.isSafeInteger(resolvedQty) || resolvedQty <= 0 || !["number", "string"].includes(typeof quantity)) {
+        res.status(400).json({ error: "Pilih kiriman dan isi jumlah unit yang valid." }); return;
     }
     const plannedLat = plannedLatitude == null || plannedLatitude === "" ? null : Number(plannedLatitude);
     const plannedLon = plannedLongitude == null || plannedLongitude === "" ? null : Number(plannedLongitude);
     if (
+        (plannedLat === null) !== (plannedLon === null) ||
+        (plannedLat === 0 && plannedLon === 0) ||
         (plannedLat !== null && (!Number.isFinite(plannedLat) || Math.abs(plannedLat) > 90)) ||
         (plannedLon !== null && (!Number.isFinite(plannedLon) || Math.abs(plannedLon) > 180))
     ) {
@@ -606,73 +580,35 @@ router.post("/branch/allocations", requireAuth, requireRole("CABANG", "ADMIN"), 
         res.status(403).json({ error: "Forbidden" }); return;
     }
 
-    // Must be in appropriate status
-    if (!["DITERIMA_CABANG", "MENUNGGU_PEMASANGAN"].includes(tracking.status)) {
-        res.status(400).json({ error: "Status tracking tidak memungkinkan alokasi baru" }); return;
-    }
-
-    // Get total quantity for this tracking item
-    const [txItem] = await db.select({ quantity: stockOutItemsTable.quantity })
-        .from(stockOutItemsTable)
-        .where(eq(stockOutItemsTable.id, tracking.transactionItemId));
-    const totalQty = txItem?.quantity ?? 0;
-
-    // Race condition protection (Section 27) — use transaction + row lock
-    try {
-        const result = await db.transaction(async (tx) => {
-            // Lock tracking row to prevent concurrent over-allocation
-            await tx.select({ id: materialTrackingTable.id })
-                .from(materialTrackingTable)
-                .where(eq(materialTrackingTable.id, tracking.id))
-                .for("update");
-
-            const existingAllocs = await tx.select({
-                total: sql<number>`COALESCE(SUM(${installationAllocationsTable.quantity}), 0)`
-            }).from(installationAllocationsTable)
-                .where(eq(installationAllocationsTable.trackingId, tracking.id));
-
-            const currentAllocated = Number(existingAllocs[0]?.total ?? 0);
-            if (currentAllocated + resolvedQty > totalQty) {
-                throw new Error(`Alokasi melebihi quantity. Total: ${totalQty}, sudah dialokasi: ${currentAllocated}, diminta: ${resolvedQty}`);
-            }
-
-            const [allocation] = await tx.insert(installationAllocationsTable).values({
-                trackingId: tracking.id,
-                quantity: resolvedQty,
-                plannedLatitude: plannedLat !== null ? String(plannedLat) : null,
-                plannedLongitude: plannedLon !== null ? String(plannedLon) : null,
-                createdBy: req.session.userId,
-            }).returning();
-
-            // Update tracking status if first allocation
-            if (tracking.status === "DITERIMA_CABANG") {
-                await tx.update(materialTrackingTable).set({
-                    status: "MENUNGGU_PEMASANGAN",
-                }).where(eq(materialTrackingTable.id, tracking.id));
-            }
-
-            await tx.insert(materialTrackingEventsTable).values({
-                trackingId: tracking.id,
-                eventType: "ALLOCATION_CREATED",
-                userId: req.session.userId,
-                metadata: {
-                    allocationId: allocation.id,
-                    quantity: resolvedQty,
-                    plannedLatitude,
-                    plannedLongitude,
-                },
-            });
-
-            return allocation;
-        });
-
-        res.status(201).json(result);
-    } catch (err: any) {
-        if (err.message?.includes("Alokasi melebihi")) {
-            res.status(400).json({ error: err.message }); return;
+    const result = await db.transaction(async (tx) => {
+        await lockLine(tx, tracking.transactionItemId);
+        const units = await loadProgress(tx, and(
+            eq(materialTrackingTable.transactionItemId, tracking.transactionItemId),
+            eq(stockOutTable.status, "DIKIRIM"),
+        ));
+        if (!units.some(u => u.id === tracking.id && u.branchId === tracking.branchId && u.remainingQuantity > 0)) {
+            throw new OperationError("Unit belum diterima atau sudah dialokasikan.", 400);
         }
-        throw err;
-    }
+        const available = units.reduce((sum, u) => sum + u.remainingQuantity, 0);
+        if (resolvedQty > available) throw new OperationError(`Sisa kiriman yang dapat dialokasikan: ${available} unit.`, 400);
+
+        const [allocation] = await tx.insert(installationAllocationsTable).values({
+            trackingId: tracking.id,
+            quantity: resolvedQty,
+            plannedLatitude: plannedLat !== null ? String(plannedLat) : null,
+            plannedLongitude: plannedLon !== null ? String(plannedLon) : null,
+            createdBy: req.session.userId,
+        }).returning();
+        const members = await syncPoint(tx, tracking.transactionItemId, allocation.id, "allocate", req.session.userId);
+        await tx.insert(materialTrackingEventsTable).values(members.map(trackingId => ({
+            trackingId,
+            eventType: "ALLOCATION_CREATED",
+            userId: req.session.userId,
+            metadata: { allocationId: allocation.id, quantity: resolvedQty, plannedLatitude, plannedLongitude },
+        })));
+        return allocation;
+    });
+    res.status(201).json(result);
 });
 
 // ─── SUBMIT INSTALLATION EVIDENCE (Section 9.2, 9.3, 10, 13) ───
@@ -683,38 +619,26 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         clientCaptureTime, idempotencyKey, technicianNames, technicianIds, locationNote
     } = req.body;
 
-    if (!allocationId || !photoBase64 || latitude == null || longitude == null) {
-        res.status(400).json({ error: "allocationId, foto bukti, latitude, longitude wajib diisi" }); return;
+    if (!Number.isSafeInteger(allocationId) || allocationId <= 0 || allocationId > 2147483647 || !photoBase64 || !photoBeforeBase64 ||
+        [latitude, longitude].some(value => !["string", "number"].includes(typeof value) || !String(value).trim())) {
+        res.status(400).json({ error: "Alokasi, foto sebelum, foto sesudah, dan koordinat GPS wajib diisi." }); return;
     }
     // Foto hanya boleh berupa gambar base64 (bukan URL luar / teks lain) dengan ukuran wajar.
-    if (!isEvidencePhoto(photoBase64) || (photoBeforeBase64 != null && photoBeforeBase64 !== "" && !isEvidencePhoto(photoBeforeBase64))) {
+    if (!isEvidencePhoto(photoBase64) || !isEvidencePhoto(photoBeforeBase64)) {
         res.status(400).json({ error: "Foto bukti harus berupa gambar JPG, PNG, atau WebP dengan ukuran maksimal 3 MB" }); return;
+    }
+    if (photoBase64 === photoBeforeBase64) {
+        res.status(400).json({ error: "Foto sebelum dan sesudah harus berbeda. Ambil ulang foto sesudah pemasangan." }); return;
     }
     const latNum = Number(latitude);
     const lonNum = Number(longitude);
-    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum) || Math.abs(latNum) > 90 || Math.abs(lonNum) > 180) {
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum) || Math.abs(latNum) > 90 || Math.abs(lonNum) > 180 || (!latNum && !lonNum)) {
         res.status(400).json({ error: "Koordinat GPS tidak valid" }); return;
     }
     const accuracyNum = gpsAccuracy == null || gpsAccuracy === "" ? null : Number(gpsAccuracy);
     if (accuracyNum !== null && (!Number.isFinite(accuracyNum) || accuracyNum < 0 || accuracyNum > 100_000)) {
         res.status(400).json({ error: "Akurasi GPS tidak valid" }); return;
     }
-    // Waktu foto dari perangkat hanya dipakai bila valid dan tidak di masa depan.
-    const parsedCapture = clientCaptureTime ? new Date(clientCaptureTime) : null;
-    const captureTime = parsedCapture && !Number.isNaN(parsedCapture.getTime()) && parsedCapture.getTime() <= Date.now() + 10 * 60_000
-        ? parsedCapture
-        : null;
-
-    // Idempotency check
-    if (idempotencyKey) {
-        const [existing] = await db.select().from(installationEvidenceTable)
-            .where(eq(installationEvidenceTable.idempotencyKey, idempotencyKey));
-        if (existing) {
-            res.json({ message: "Evidence sudah tercatat (idempotent)", evidence: existing });
-            return;
-        }
-    }
-
     // Get allocation
     const [allocation] = await db.select().from(installationAllocationsTable)
         .where(eq(installationAllocationsTable.id, parseInt(String(allocationId))));
@@ -730,40 +654,25 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         res.status(403).json({ error: "Forbidden" }); return;
     }
 
+    // A device clock outside the receipt/submission window cannot establish an earlier installation.
+    const parsedCapture = typeof clientCaptureTime === "string" ? new Date(clientCaptureTime) : null;
+    const captureTime = parsedCapture && tracking.receivedAt && parsedCapture >= tracking.receivedAt && parsedCapture.getTime() <= Date.now()
+        ? parsedCapture : null;
+
     // Jumlah yang benar-benar terpasang wajib dilaporkan; selisihnya menjadi kewajiban retur
     // ke gudang (bukan stok cabang) dengan SLA 7 hari setelah verifikasi SPI.
     const installedQtyNum = Number(req.body.installedQty);
-    if (!Number.isInteger(installedQtyNum) || installedQtyNum < 0 || installedQtyNum > allocation.quantity) {
+    if (!["string", "number"].includes(typeof req.body.installedQty) || !String(req.body.installedQty).trim() ||
+        !Number.isInteger(installedQtyNum) || installedQtyNum < 0 || installedQtyNum > allocation.quantity) {
         res.status(400).json({
             error: `Jumlah terpasang wajib diisi (0 sampai ${allocation.quantity}). Selisih yang tidak terpasang wajib diretur ke gudang.`,
         });
         return;
     }
 
-    // Satu alokasi hanya boleh punya satu bukti aktif. Kirim ulang (sinyal putus, tombol ditekan dua kali)
-    // tidak boleh membuat bukti ganda dan mengurangi stok dua kali; kirim ulang hanya setelah ditolak SPI.
-    const [activeEvidence] = await db.select({ id: installationEvidenceTable.id })
-        .from(installationEvidenceTable)
-        .where(and(
-            eq(installationEvidenceTable.allocationId, allocation.id),
-            or(eq(installationEvidenceTable.status, "PENDING"), eq(installationEvidenceTable.status, "TERVERIFIKASI")),
-        ));
-    if (activeEvidence) {
-        res.status(409).json({ error: "Bukti untuk titik pemasangan ini sudah terkirim" }); return;
-    }
-
     // Calculate checksums (Section 25)
     const photoChecksum = crypto.createHash("sha256").update(photoBase64).digest("hex");
-    const photoBeforeChecksum = photoBeforeBase64
-        ? crypto.createHash("sha256").update(photoBeforeBase64).digest("hex")
-        : null;
-
-    // Get attempt number
-    const [attemptCount] = await db.select({
-        count: sql<number>`count(*)`
-    }).from(installationEvidenceTable)
-        .where(eq(installationEvidenceTable.allocationId, allocation.id));
-    const attemptNumber = Number(attemptCount?.count ?? 0) + 1;
+    const photoBeforeChecksum = crypto.createHash("sha256").update(photoBeforeBase64).digest("hex");
 
     // Location mismatch calculation (Section 15)
     let locationMismatch = false;
@@ -788,7 +697,28 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         lonNum
     );
 
-    const [evidence] = await db.insert(installationEvidenceTable).values({
+    const result = await db.transaction(async (tx) => {
+        await lockLine(tx, tracking.transactionItemId);
+        const fields = {
+            id: installationEvidenceTable.id, uuid: installationEvidenceTable.uuid,
+            status: installationEvidenceTable.status, allocationId: installationEvidenceTable.allocationId,
+            locationMismatch: installationEvidenceTable.locationMismatch, attemptNumber: installationEvidenceTable.attemptNumber,
+        };
+        const prior = await tx.select({
+            ...fields, idempotencyKey: installationEvidenceTable.idempotencyKey, capturedBy: installationEvidenceTable.capturedBy,
+        }).from(installationEvidenceTable).where(eq(installationEvidenceTable.allocationId, allocation.id));
+        const repeated = idempotencyKey && prior.find(p => p.idempotencyKey === idempotencyKey);
+        if (repeated && repeated.capturedBy === req.session.userId && ["PENDING", "TERVERIFIKASI"].includes(repeated.status)) {
+            const { capturedBy, idempotencyKey: key, ...evidence } = repeated;
+            return { code: 200, evidence };
+        }
+        const [current] = await tx.select().from(installationAllocationsTable).where(eq(installationAllocationsTable.id, allocation.id));
+        if (!current || !["PENDING", "REJECTED", "DITOLAK"].includes(current.status) || repeated ||
+            prior.some(p => ["PENDING", "TERVERIFIKASI"].includes(p.status))) {
+            throw new OperationError("Bukti untuk titik pemasangan ini sudah diproses. Muat ulang data.");
+        }
+        const attemptNumber = prior.length + 1;
+        const [evidence] = await tx.insert(installationEvidenceTable).values({
         allocationId: allocation.id,
         trackingId: tracking.id,
         attemptNumber,
@@ -814,72 +744,27 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         isCrossDistrict: districtAudit.isCrossDistrict,
         crossDistrictNotes: districtAudit.notes,
         idempotencyKey: idempotencyKey ?? null,
-    }).returning();
+        }).returning(fields);
 
-    // Decrement branch stock hanya untuk unit yang benar-benar terpasang; selisihnya
-    // tetap di stok cabang tetapi terkunci untuk retur wajib (tidak boleh dipakai lagi).
-    const [allocItem] = await db
-        .select({
-            itemId: stockOutItemsTable.itemId,
-            quantity: installationAllocationsTable.quantity,
-        })
-        .from(installationAllocationsTable)
-        .innerJoin(materialTrackingTable, eq(installationAllocationsTable.trackingId, materialTrackingTable.id))
-        .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
-        .where(eq(installationAllocationsTable.id, allocation.id));
-
-    if (allocItem && allocItem.itemId && installedQtyNum > 0) {
-        const qtyInstalled = installedQtyNum;
-        const [existingStock] = await db.select().from(branchStocksTable)
-            .where(and(
-                eq(branchStocksTable.branchId, tracking.branchId),
-                eq(branchStocksTable.itemId, allocItem.itemId)
-            ));
-        const balanceBefore = existingStock ? Number(existingStock.quantity) : 0;
-        const balanceAfter = Math.max(0, balanceBefore - qtyInstalled);
-
-        await db.update(branchStocksTable)
-            .set({
-                quantity: sql`GREATEST(0, ${branchStocksTable.quantity} - ${qtyInstalled})`,
-                updatedAt: new Date(),
-            })
-            .where(and(
-                eq(branchStocksTable.branchId, tracking.branchId),
-                eq(branchStocksTable.itemId, allocItem.itemId)
-            ));
-
-        // Catat ke kartu stok cabang (ledger)
-        await recordBranchStockMovement(db, {
+        const [line] = await tx.select().from(stockOutItemsTable).where(eq(stockOutItemsTable.id, tracking.transactionItemId));
+        await moveStock(tx, {
             branchId: tracking.branchId,
-            itemId: allocItem.itemId,
+            itemId: line.itemId,
             movementType: "INSTALLATION",
             direction: "out",
-            quantity: qtyInstalled,
-            balanceBefore,
-            balanceAfter,
+            quantity: installedQtyNum,
             referenceType: "evidence",
             referenceId: evidence.id,
             referenceNo: tracking.uuid,
             userId: req.session.userId,
             notes: `Pemasangan material unit ${tracking.uuid} oleh teknisi ${technicianNames ? String(technicianNames).slice(0, 300) : "-"}`,
-        });
-    }
-
-    // Alokasi ditandai sudah punya bukti, supaya tidak muncul lagi di daftar "perlu foto".
-    await db.update(installationAllocationsTable)
-        .set({ status: "MENUNGGU_VERIFIKASI", installedQty: installedQtyNum })
-        .where(eq(installationAllocationsTable.id, allocation.id));
-
-    // Update tracking status with exact photo installation time
-    await db.update(materialTrackingTable).set({
-        status: "MENUNGGU_VERIFIKASI",
-        installedAt: captureTime ?? new Date(),
-        installedBy: req.session.userId,
-    }).where(eq(materialTrackingTable.id, tracking.id));
-
-    // Record events
-    await db.insert(materialTrackingEventsTable).values({
-        trackingId: tracking.id,
+        }, allocation.quantity - installedQtyNum);
+        await tx.update(installationAllocationsTable)
+            .set({ status: "MENUNGGU_VERIFIKASI", installedQty: installedQtyNum })
+            .where(eq(installationAllocationsTable.id, allocation.id));
+        const members = await syncPoint(tx, tracking.transactionItemId, allocation.id, "submit", req.session.userId, captureTime ?? new Date());
+        await tx.insert(materialTrackingEventsTable).values(members.map(trackingId => ({
+        trackingId,
         eventType: "INSTALLATION_COMPLETED",
         userId: req.session.userId,
         metadata: {
@@ -896,10 +781,10 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
             detectedDistrict: districtAudit.detectedDistrict,
             targetDistrict: districtAudit.targetDistrict,
         },
-    });
+        })));
 
     if (locationMismatch) {
-        await db.insert(materialTrackingEventsTable).values({
+        await tx.insert(materialTrackingEventsTable).values({
             trackingId: tracking.id,
             eventType: "LOCATION_MISMATCH_FLAGGED",
             userId: req.session.userId,
@@ -908,7 +793,7 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
     }
 
     if (districtAudit.isCrossDistrict) {
-        await db.insert(materialTrackingEventsTable).values({
+        await tx.insert(materialTrackingEventsTable).values({
             trackingId: tracking.id,
             eventType: "CROSS_DISTRICT_ANOMALY_DETECTED",
             userId: req.session.userId,
@@ -921,7 +806,95 @@ router.post("/branch/evidence", requireAuth, requireRole("CABANG", "ADMIN"), asy
         });
     }
 
-    res.status(201).json(evidence);
+        return { code: 201, evidence };
+    });
+    res.status(result.code).json(result.evidence);
+});
+
+router.get("/branch/evidence/:uuid/photos", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
+    const branch = req.session.userRole === "CABANG" ? req.session.branchId : undefined;
+    if (req.session.userRole === "CABANG" && !branch) {
+        res.status(403).json({ error: "Akun belum terhubung ke cabang." }); return;
+    }
+    if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(req.params.uuid)) {
+        res.status(400).json({ error: "ID bukti tidak valid." }); return;
+    }
+    const [photos] = await db.select({
+        before: installationEvidenceTable.photoBeforeUrl,
+        after: sql`coalesce(${installationEvidenceTable.photoAfterUrl}, ${installationEvidenceTable.photoUrl})`,
+    }).from(installationEvidenceTable).where(and(
+        eq(installationEvidenceTable.uuid, req.params.uuid),
+        branch ? eq(installationEvidenceTable.branchId, branch) : undefined,
+        or(eq(installationEvidenceTable.status, "PENDING"), eq(installationEvidenceTable.status, "TERVERIFIKASI")),
+    ));
+    if (!photos) { res.status(404).json({ error: "Bukti tidak ditemukan." }); return; }
+    res.json(photos);
+});
+
+// ─── BATALKAN BUKTI (kirim ulang saat salah input) ───
+// Hanya boleh selagi status bukti masih PENDING (menunggu verifikasi SPI). Setelah
+// diverifikasi/ditolak, data tidak bisa diubah lagi — bukti lama tetap tercatat
+// sebagai DIBATALKAN untuk jejak audit.
+router.post("/branch/evidence/:uuid/cancel", requireAuth, requireRole("CABANG", "ADMIN"), async (req, res): Promise<void> => {
+    const uuid = String(req.params.uuid || "");
+    if (!validUuid(uuid)) { res.status(400).json({ error: "ID bukti tidak valid." }); return; }
+    const [evidence] = await db.select({
+        id: installationEvidenceTable.id, status: installationEvidenceTable.status,
+        allocationId: installationEvidenceTable.allocationId, branchId: installationEvidenceTable.branchId,
+    }).from(installationEvidenceTable)
+        .where(eq(installationEvidenceTable.uuid, uuid));
+    if (!evidence) { res.status(404).json({ error: "Bukti tidak ditemukan" }); return; }
+    if (evidence.status !== "PENDING") {
+        res.status(409).json({ error: "Bukti sudah diproses SPI dan tidak bisa dibatalkan" }); return;
+    }
+    if (req.session.userRole !== "ADMIN" && evidence.branchId !== req.session.branchId) {
+        res.status(403).json({ error: "Forbidden" }); return;
+    }
+
+    const [allocation] = await db.select().from(installationAllocationsTable)
+        .where(eq(installationAllocationsTable.id, evidence.allocationId));
+    if (!allocation) { res.status(404).json({ error: "Alokasi tidak ditemukan" }); return; }
+    const installedQtyNum = allocation.installedQty ?? allocation.quantity;
+
+    const [tracking] = await db.select().from(materialTrackingTable)
+        .where(eq(materialTrackingTable.id, allocation.trackingId));
+    if (!tracking) { res.status(404).json({ error: "Tracking tidak ditemukan" }); return; }
+
+    await db.transaction(async (tx) => {
+        await lockLine(tx, tracking.transactionItemId);
+        const [cancelled] = await tx.update(installationEvidenceTable)
+            .set({ status: "DIBATALKAN" })
+            .where(and(eq(installationEvidenceTable.id, evidence.id), eq(installationEvidenceTable.status, "PENDING")))
+            .returning({ id: installationEvidenceTable.id });
+        if (!cancelled) throw new OperationError("Bukti sudah diproses dan tidak bisa dibatalkan.");
+
+        await tx.update(installationAllocationsTable)
+            .set({ status: "PENDING", installedQty: null })
+            .where(eq(installationAllocationsTable.id, allocation.id));
+
+        const [line] = await tx.select().from(stockOutItemsTable).where(eq(stockOutItemsTable.id, tracking.transactionItemId));
+        await moveStock(tx, {
+            branchId: tracking.branchId,
+            itemId: line.itemId,
+            movementType: "EVIDENCE_CANCEL",
+            direction: "in",
+            quantity: installedQtyNum,
+            referenceType: "evidence",
+            referenceId: evidence.id,
+            referenceNo: tracking.uuid,
+            userId: req.session.userId,
+            notes: "Bukti pemasangan dibatalkan oleh cabang untuk dikirim ulang",
+        });
+        const members = await syncPoint(tx, tracking.transactionItemId, allocation.id, "cancel", req.session.userId);
+        await tx.insert(materialTrackingEventsTable).values(members.map(trackingId => ({
+            trackingId,
+            eventType: "EVIDENCE_CANCELLED",
+            userId: req.session.userId,
+            metadata: { evidenceId: evidence.id, allocationId: allocation.id, cancelledInstalledQty: installedQtyNum },
+        })));
+    });
+
+    res.json({ message: "Bukti dibatalkan. Silakan kirim ulang dengan data yang benar." });
 });
 
 // ─── RETURN OBLIGATIONS (selisih alokasi yang tidak terpasang wajib diretur ke gudang) ───
@@ -943,6 +916,7 @@ router.get("/branch/return-obligations", requireAuth, requireRole("CABANG", "ADM
             installedQty: installationAllocationsTable.installedQty,
             returnedQty: installationAllocationsTable.returnedQty,
             returnDueAt: installationAllocationsTable.returnDueAt,
+            unitPrice: itemsTable.unitPrice,
             trackingUuid: materialTrackingTable.uuid,
             branchId: materialTrackingTable.branchId,
             branchName: branchesTable.name,
@@ -964,7 +938,8 @@ router.get("/branch/return-obligations", requireAuth, requireRole("CABANG", "ADM
     res.json(rows.map((r) => {
         const outstanding = r.quantity - (r.installedQty ?? r.quantity) - r.returnedQty;
         const dueAt = r.returnDueAt instanceof Date ? r.returnDueAt : (r.returnDueAt ? new Date(r.returnDueAt) : null);
-        const daysLeft = dueAt ? Math.ceil((dueAt.getTime() - now) / 86_400_000) : null;
+        const remaining = dueAt ? (dueAt.getTime() - now) / 86_400_000 : null;
+        const daysLeft = remaining === null ? null : remaining < 0 ? Math.floor(remaining) : Math.ceil(remaining);
         return {
             ...r,
             returnDueAt: dueAt ? dueAt.toISOString() : null,
@@ -982,19 +957,44 @@ router.get("/branch/my-allocations", requireAuth, requireRole("CABANG", "ADMIN")
         if (req.query.branchId) branchId = parseInt(req.query.branchId as string);
     }
 
-    let query = db
+    const latestEvidence = db.selectDistinctOn([installationEvidenceTable.allocationId], {
+        allocationId: installationEvidenceTable.allocationId,
+        uuid: installationEvidenceTable.uuid,
+        status: installationEvidenceTable.status,
+        rejectionReason: installationEvidenceTable.rejectionReason,
+        capturedAt: sql<Date>`coalesce(${installationEvidenceTable.clientCaptureTime}, ${installationEvidenceTable.createdAt})`.as("captured_at"),
+    }).from(installationEvidenceTable)
+        .orderBy(installationEvidenceTable.allocationId, desc(installationEvidenceTable.id))
+        .as("latest_evidence");
+
+    const rows = await db
         .select({
             allocationId: installationAllocationsTable.id,
             allocationUuid: installationAllocationsTable.uuid,
             quantity: installationAllocationsTable.quantity,
+            installedQty: installationAllocationsTable.installedQty,
+            returnedQty: installationAllocationsTable.returnedQty,
+            transactionItemId: materialTrackingTable.transactionItemId,
+            installedAt: sql<Date | null>`case when ${latestEvidence.status} in ('PENDING', 'TERVERIFIKASI') then ${latestEvidence.capturedAt} end`,
+            pendingEvidenceUuid: sql<string | null>`case when ${latestEvidence.status} = 'PENDING' then ${latestEvidence.uuid} end`,
+            verifiedEvidenceUuid: sql<string | null>`case when ${latestEvidence.status} = 'TERVERIFIKASI' then ${latestEvidence.uuid} end`,
+            evidenceCancelled: sql<boolean>`coalesce(${latestEvidence.status} = 'DIBATALKAN', false)`,
+            rejectionReason: latestEvidence.rejectionReason,
+            locationNote: sql<string | null>`(
+                SELECT ev.metadata->>'locationNote' FROM ${materialTrackingEventsTable} ev
+                WHERE ev.tracking_id = ${installationAllocationsTable.trackingId}
+                  AND ev.event_type = 'INSTALLATION_COMPLETED'
+                  AND ev.metadata->>'allocationId' = ${installationAllocationsTable.id}::text
+                ORDER BY ev.id DESC LIMIT 1
+            )`,
             plannedLatitude: installationAllocationsTable.plannedLatitude,
             plannedLongitude: installationAllocationsTable.plannedLongitude,
             // Alokasi yang buktinya sudah terkirim tidak boleh tampil lagi sebagai "perlu foto"
             // (termasuk data lama yang status alokasinya masih PENDING).
-            status: sql<string>`CASE WHEN ${installationAllocationsTable.status} = 'PENDING' AND EXISTS (
-                SELECT 1 FROM installation_evidence e
-                WHERE e.allocation_id = ${installationAllocationsTable.id} AND e.status = 'PENDING'
-            ) THEN 'MENUNGGU_VERIFIKASI' ELSE ${installationAllocationsTable.status} END`,
+            status: sql<string>`CASE WHEN ${latestEvidence.status} = 'TERVERIFIKASI' OR ${installationAllocationsTable.status} IN ('TERVERIFIKASI', 'VERIFIED') THEN 'VERIFIED'
+              WHEN ${latestEvidence.status} = 'PENDING' THEN 'MENUNGGU_VERIFIKASI'
+              WHEN ${installationAllocationsTable.status} = 'DITOLAK' THEN 'REJECTED'
+              ELSE ${installationAllocationsTable.status} END`,
             createdAt: installationAllocationsTable.createdAt,
             trackingId: materialTrackingTable.id,
             trackingUuid: materialTrackingTable.uuid,
@@ -1006,17 +1006,14 @@ router.get("/branch/my-allocations", requireAuth, requireRole("CABANG", "ADMIN")
             referenceNo: stockOutTable.referenceNo,
         })
         .from(installationAllocationsTable)
+        .leftJoin(latestEvidence, eq(latestEvidence.allocationId, installationAllocationsTable.id))
         .innerJoin(materialTrackingTable, eq(installationAllocationsTable.trackingId, materialTrackingTable.id))
         .innerJoin(branchesTable, eq(materialTrackingTable.branchId, branchesTable.id))
         .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
         .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
-        .innerJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id));
-
-    if (branchId) {
-        query = query.where(eq(materialTrackingTable.branchId, branchId)) as any;
-    }
-
-    const rows = await (query as any).orderBy(desc(installationAllocationsTable.createdAt));
+        .innerJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
+        .where(branchId ? eq(materialTrackingTable.branchId, branchId) : undefined)
+        .orderBy(desc(installationAllocationsTable.createdAt), desc(installationAllocationsTable.id));
 
     res.json({ data: rows });
 });

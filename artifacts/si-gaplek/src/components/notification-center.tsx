@@ -33,6 +33,8 @@ interface Notification {
 
 const CATEGORY_ICONS: Record<string, React.ElementType> = {
     SLA: Timer,
+    "Batas waktu": Timer,
+    RETUR: PackageMinus,
     STOCK: Package,
     DISTRIBUSI: PackageMinus,
     VERIFIKASI: ShieldCheck,
@@ -44,17 +46,19 @@ const SEVERITY_STYLES: Record<string, string> = {
     info: "bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400",
 };
 
-export default function NotificationCenter() {
+export default function NotificationCenter({ compact = false }: { compact?: boolean }) {
     const [open, setOpen] = useState(false);
     const [dismissed, setDismissed] = useState<Set<string>>(new Set());
     const [, navigate] = useLocation();
 
     // Listen for open-notifications event from topbar
     useEffect(() => {
-        const handler = () => setOpen(true);
+        const handler = () => {
+            if (window.matchMedia("(min-width: 1024px)").matches === compact) setOpen(true);
+        };
         window.addEventListener("open-notifications", handler);
         return () => window.removeEventListener("open-notifications", handler);
-    }, []);
+    }, [compact]);
 
     // Fetch computed notifications from existing data
     const { data: notifications = [], isLoading } = useQuery({
@@ -88,15 +92,17 @@ export default function NotificationCenter() {
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="relative shrink-0"
-                    aria-label="Notifikasi"
+                    className={cn("relative shrink-0", compact && "size-8 rounded-lg text-zinc-600 dark:text-zinc-300 [&_svg]:size-[17px]")}
+                    aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
                 >
                     <Bell className="w-5 h-5" />
-                    {unreadCount > 0 && (
+                    {unreadCount > 0 && (compact ? (
+                        <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-red-500 ring-1 ring-card" />
+                    ) : (
                         <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                             {unreadCount > 9 ? "9+" : unreadCount}
                         </span>
-                    )}
+                    ))}
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-0" sideOffset={8}>
@@ -144,7 +150,7 @@ export default function NotificationCenter() {
                                             <div className="flex items-start justify-between gap-2">
                                                 <div>
                                                     <Badge variant="outline" className="text-[10px] px-1.5 py-0 mb-1">
-                                                        {n.category}
+                                                        {n.category === "SLA" ? "Batas waktu" : n.category}
                                                     </Badge>
                                                     <p className="text-sm font-medium leading-tight">{n.title}</p>
                                                     <p className="text-xs text-muted-foreground mt-0.5">{n.description}</p>

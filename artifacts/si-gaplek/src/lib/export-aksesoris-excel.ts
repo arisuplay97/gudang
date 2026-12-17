@@ -41,7 +41,7 @@ export function exportLaporanPemasanganAksesorisExcel(
   // Row 4: Column Headers exactly matching image
   rows.push([
     "NO",
-    "TANGGAL AMBIL",
+    "TANGGAL DITERIMA",
     "NAMA AKSESORIS",
     "JUMLAH",
     "LOKASI TERPASANG",
@@ -77,7 +77,7 @@ export function exportLaporanPemasanganAksesorisExcel(
           group.tanggalAmbil,
           item ? item.namaAksesoris : "",
           jumlahStr,
-          group.lokasiTerpasang,
+          [group.lokasiTerpasang, group.branchName].filter(Boolean).join(" · "),
           group.titikKoordinat || "",
           petugasName,
           group.tanggalTerpasang,
@@ -107,11 +107,11 @@ export function exportLaporanPemasanganAksesorisExcel(
   // Column Widths for professional readability
   ws["!cols"] = [
     { wch: 6 },  // NO
-    { wch: 16 }, // TANGGAL AMBIL
+    { wch: 20 }, // TANGGAL DITERIMA
     { wch: 30 }, // NAMA AKSESORIS
     { wch: 14 }, // JUMLAH
-    { wch: 26 }, // LOKASI TERPASANG
-    { wch: 22 }, // TITIK KOORDINAT
+    { wch: 38 }, // LOKASI TERPASANG
+    { wch: 30 }, // TITIK KOORDINAT
     { wch: 22 }, // PETUGAS
     { wch: 18 }, // TANGGAL TERPASANG
     { wch: 44 }, // KETERANGAN

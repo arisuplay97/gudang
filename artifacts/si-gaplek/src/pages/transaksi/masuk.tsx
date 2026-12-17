@@ -294,7 +294,7 @@ export default function BarangMasukPage() {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 gap-1 px-2 text-xs text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800"
+                                className="h-7 gap-1 px-2 text-xs text-primary hover:bg-primary/10"
                                 onClick={() => handlePrintById(s.id, s.referenceNumber || s.referenceNo)}
                               >
                                 <Printer className="w-3.5 h-3.5" />
@@ -389,7 +389,7 @@ export default function BarangMasukPage() {
             <Button
               onClick={() => saveMutation.mutate(true)}
               disabled={!form.referenceNumber || details.length === 0 || saveMutation.isPending}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5"
+              className="gap-1.5"
             >
               <CheckCircle2 className="w-4 h-4" />
               {saveMutation.isPending ? "Menyimpan..." : "Simpan & Tambah Stok"}
@@ -435,7 +435,7 @@ export default function BarangMasukPage() {
               onClick={() => {
                 if (viewId) handlePrintById(viewId, viewData?.stockIn?.referenceNumber);
               }}
-              className="gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white"
+              className="gap-1.5"
             >
               <Printer className="w-4 h-4" />
               Cetak Bukti Penerimaan (GRN)

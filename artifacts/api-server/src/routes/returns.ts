@@ -1,15 +1,24 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
+import { randomUUID } from "node:crypto";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { db, returnsTable, returnItemsTable, itemsTable, auditLogsTable, branchStocksTable, installationAllocationsTable, materialTrackingTable, stockOutItemsTable } from "@workspace/db";
+import { db, returnsTable, returnItemsTable, itemsTable, auditLogsTable, installationAllocationsTable, materialTrackingTable, stockOutItemsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../lib/auth";
-import { recordBranchStockMovement } from "./branch-stocks";
+import { moveStock, OperationError, returnScope } from "../lib/installation";
 
 const router: IRouter = Router();
 
-// GET /returns — list semua retur
-router.get("/returns", requireAuth, async (_req, res): Promise<void> => {
-  const rows = await db.select().from(returnsTable).orderBy(desc(returnsTable.createdAt));
+router.use("/returns", requireAuth, (req, res, next) => {
+  if (req.session.userRole === "CABANG" && !req.session.branchId) {
+    res.status(403).json({ error: "Akun belum terhubung ke cabang." });
+    return;
+  }
+  next();
+});
+
+router.get("/returns", async (req, res): Promise<void> => {
+  const scope = req.session.userRole === "CABANG" ? returnScope(req.session.branchId) : undefined;
+  const rows = await db.select().from(returnsTable).where(scope).orderBy(desc(returnsTable.createdAt));
   res.json(rows.map(r => ({
     ...r,
     transactionDate: r.transactionDate instanceof Date ? r.transactionDate.toISOString() : r.transactionDate,
@@ -18,11 +27,12 @@ router.get("/returns", requireAuth, async (_req, res): Promise<void> => {
 });
 
 // GET /returns/:id — detail retur dengan items
-router.get("/returns/:id", requireAuth, async (req, res): Promise<void> => {
+router.get("/returns/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
-  const [retur] = await db.select().from(returnsTable).where(eq(returnsTable.id, id));
+  const scope = req.session.userRole === "CABANG" ? returnScope(req.session.branchId) : undefined;
+  const [retur] = await db.select().from(returnsTable).where(and(eq(returnsTable.id, id), scope));
   if (!retur) { res.status(404).json({ error: "Retur tidak ditemukan" }); return; }
 
   const items = await db
@@ -50,7 +60,7 @@ router.get("/returns/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // POST /returns — buat retur baru
-router.post("/returns", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), async (req, res): Promise<void> => {
+router.post("/returns", requireRole("ADMIN", "GUDANG", "CABANG"), async (req, res): Promise<void> => {
   const { warehouseId, notes, transactionDate, items } = req.body;
   if (!Array.isArray(items) || !items.length || items.length > 200) {
     res.status(400).json({ error: "Items harus diisi" });
@@ -68,10 +78,11 @@ router.post("/returns", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), a
   // Validasi item yang melunasi selisih alokasi (wajib retur) sebelum apa pun ditulis.
   const allocIds = items.map((i: any) => i.allocationId).filter((v: any) => v != null);
   const allocationById = new Map<number, any>();
+  let branchId = req.session.userRole === "CABANG" ? req.session.branchId : Number(req.body.branchId || req.session.branchId) || null;
   if (allocIds.length) {
     for (const aid of allocIds) {
-      const id = parseInt(String(aid));
-      if (!Number.isInteger(id)) {
+      const id = Number(aid);
+      if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) {
         res.status(400).json({ error: "allocationId tidak valid" });
         return;
       }
@@ -98,11 +109,15 @@ router.post("/returns", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), a
         res.status(403).json({ error: "Forbidden" });
         return;
       }
+      if (branchId && row.branchId !== branchId) {
+        res.status(400).json({ error: "Cabang asal retur tidak sesuai dengan alokasi." }); return;
+      }
+      branchId = row.branchId;
       allocationById.set(id, row);
     }
     for (const item of items) {
       if (item.allocationId == null) continue;
-      const row = allocationById.get(parseInt(String(item.allocationId)));
+      const row = allocationById.get(Number(item.allocationId));
       if (row.itemId !== item.itemId) {
         res.status(400).json({ error: "Material retur tidak sesuai dengan material alokasi" });
         return;
@@ -119,85 +134,44 @@ router.post("/returns", requireAuth, requireRole("ADMIN", "GUDANG", "CABANG"), a
     }
   }
 
-  const refNo = `RET-${Date.now().toString().slice(-8)}`;
-
-  const [retur] = await db.insert(returnsTable).values({
-    referenceNo: refNo,
-    // Retur ke supplier sudah ditiadakan; semua retur berasal dari lapangan.
-    type: "from_field",
-    warehouseId: warehouseId ?? null,
-    notes: notes ?? null,
-    createdBy: req.session.userId,
-    transactionDate: new Date(transactionDate ?? Date.now()),
-  }).returning();
-
-  for (const item of items) {
-    await db.insert(returnItemsTable).values({
-      returnId: retur.id,
-      itemId: item.itemId,
-      quantity: item.quantity,
-      condition: item.condition ?? "good",
-      unitPrice: item.unitPrice ? String(item.unitPrice) : "0",
-      serialNumber: item.serialNumber ?? null,
-      notes: item.notes ?? null,
-      allocationId: item.allocationId != null ? parseInt(String(item.allocationId)) : null,
-    });
-
-    // Selisih alokasi yang diretur ditandai lunas sebagian/penuh supaya tidak bisa diretur dua kali.
-    if (item.allocationId != null) {
-      await db
-        .update(installationAllocationsTable)
-        .set({ returnedQty: sql`${installationAllocationsTable.returnedQty} + ${item.quantity}` })
-        .where(eq(installationAllocationsTable.id, parseInt(String(item.allocationId))));
-    }
-
-    // Jika retur dikirim dari cabang ke pusat, kurangi stok cabang yang bersangkutan
-    // User cabang hanya boleh meretur dari cabangnya sendiri; branchId dari body hanya dipakai ADMIN/GUDANG.
-    const returnBranchId = req.session.userRole === "CABANG" ? req.session.branchId : (req.body.branchId || req.session.branchId);
-    if (returnBranchId) {
-      const bId = parseInt(returnBranchId);
-      const [existingStock] = await db.select().from(branchStocksTable)
-        .where(and(
-          eq(branchStocksTable.branchId, bId),
-          eq(branchStocksTable.itemId, item.itemId)
-        ));
-      const balanceBefore = existingStock ? Number(existingStock.quantity) : 0;
-      const balanceAfter = Math.max(0, balanceBefore - item.quantity);
-
-      await db.update(branchStocksTable)
-        .set({
-          quantity: sql`GREATEST(0, ${branchStocksTable.quantity} - ${item.quantity})`,
-          updatedAt: new Date(),
-        })
-        .where(and(
-          eq(branchStocksTable.branchId, bId),
-          eq(branchStocksTable.itemId, item.itemId)
-        ));
-
-      await recordBranchStockMovement(db, {
-        branchId: bId,
-        itemId: item.itemId,
-        movementType: "RETURN",
-        direction: "out",
-        quantity: item.quantity,
-        balanceBefore,
-        balanceAfter,
-        referenceType: "return",
-        referenceId: retur.id,
-        referenceNo: refNo,
-        userId: req.session.userId,
-        notes: `Retur barang cabang ke gudang pusat (${refNo}) - Kondisi: ${item.condition ?? "good"}`,
+  const refNo = `RET-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const retur = await db.transaction(async tx => {
+    const [header] = await tx.insert(returnsTable).values({
+      referenceNo: refNo, type: "from_field", warehouseId: warehouseId ?? null,
+      notes: notes ?? null, createdBy: req.session.userId,
+      transactionDate: new Date(transactionDate ?? Date.now()),
+    }).returning();
+    for (const item of [...items].sort((a, b) => a.itemId - b.itemId || (a.allocationId || 0) - (b.allocationId || 0))) {
+      const allocationId = item.allocationId == null ? null : Number(item.allocationId);
+      if (allocationId !== null) {
+        const [updated] = await tx.update(installationAllocationsTable)
+          .set({ returnedQty: sql`${installationAllocationsTable.returnedQty} + ${item.quantity}` })
+          .where(and(
+            eq(installationAllocationsTable.id, allocationId),
+            eq(installationAllocationsTable.status, "VERIFIED"),
+            sql`${installationAllocationsTable.quantity} - ${installationAllocationsTable.installedQty} - ${installationAllocationsTable.returnedQty} >= ${item.quantity}`,
+          )).returning({ id: installationAllocationsTable.id });
+        if (!updated) throw new OperationError("Jumlah melebihi sisa wajib retur. Muat ulang daftar retur.");
+      }
+      await tx.insert(returnItemsTable).values({
+        returnId: header.id, itemId: item.itemId, quantity: item.quantity, allocationId,
+        condition: item.condition ?? "good", unitPrice: item.unitPrice ? String(item.unitPrice) : "0",
+        serialNumber: item.serialNumber ?? null, notes: item.notes ?? null,
       });
+      if (branchId) {
+        await moveStock(tx, {
+          branchId, itemId: item.itemId, movementType: "RETURN", direction: "out",
+          quantity: item.quantity, referenceType: "return", referenceId: header.id,
+          referenceNo: refNo, userId: req.session.userId,
+          notes: `Retur barang cabang ke gudang pusat (${refNo}) - Kondisi: ${item.condition ?? "good"}`,
+        });
+      }
     }
-  }
-
-  await db.insert(auditLogsTable).values({
-    entityType: "return",
-    entityId: retur.id,
-    action: "create",
-    description: `Retur ${refNo} dibuat`,
-    userId: req.session.userId,
-    username: req.session.username,
+    await tx.insert(auditLogsTable).values({
+      entityType: "return", entityId: header.id, action: "create",
+      description: `Retur ${refNo} dibuat`, userId: req.session.userId, username: req.session.username,
+    });
+    return header;
   });
 
   res.status(201).json({ id: retur.id, referenceNo: refNo });

@@ -83,6 +83,14 @@ export function FloatingBottomDock({ onOpenQrPrint }: FloatingBottomDockProps) {
     );
   };
 
+  if (user.role === "SPI") {
+    return (
+      <nav aria-label="Menu SPI" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 bg-card px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-1px_6px_rgb(16_24_40/0.06)] lg:hidden">
+        {navItems.map(renderItem)}
+      </nav>
+    );
+  }
+
   return (
     <>
       {/* Lembar aksi cepat */}

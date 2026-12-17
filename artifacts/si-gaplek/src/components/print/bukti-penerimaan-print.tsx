@@ -70,7 +70,7 @@ export function BuktiPenerimaanPrintModal({ open, onClose, data }: BuktiPenerima
             <Button
               onClick={handlePrint}
               size="sm"
-              className="gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs text-xs font-medium"
+              className="gap-1.5 shadow-xs text-xs font-medium"
             >
               <Printer className="w-4 h-4" /> Cetak Sekarang (A4)
             </Button>
@@ -102,7 +102,7 @@ export function BuktiPenerimaanPrintModal({ open, onClose, data }: BuktiPenerima
                     KABUPATEN LOMBOK TENGAH
                   </p>
                   <p className="text-[11px] text-zinc-500 mt-1 leading-tight">
-                    Divisi Pengadaan & Gudang Logistik • Jl. Jend. A Yani No 11, Telp: 0821-1400-5005
+                    Bidang Gudang • Jl. Jend. A Yani No 11, Telp: 0821-1400-5005
                   </p>
                 </div>
               </div>
@@ -261,7 +261,7 @@ export function BuktiPenerimaanPrintModal({ open, onClose, data }: BuktiPenerima
               <div>
                 <p className="text-zinc-600 font-medium mb-16">
                   Mengetahui,<br />
-                  <span className="font-semibold text-zinc-800">Kepala Bagian Logistik</span>
+                  <span className="font-semibold text-zinc-800">Kepala Bidang Gudang</span>
                 </p>
                 <div className="border-t border-zinc-800 mx-4 pt-1 font-bold text-zinc-900">
                   ( ............................... )

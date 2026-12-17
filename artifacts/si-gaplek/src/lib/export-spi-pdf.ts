@@ -1,6 +1,6 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import { SpiAuditReportRow } from "./export-spi-excel";
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
+import { auditExportRow, type SpiAuditReportRow } from "./export-spi-excel";
 
 export function exportLaporanAuditSpiPdf(
   data: SpiAuditReportRow[],
@@ -21,39 +21,15 @@ export function exportLaporanAuditSpiPdf(
   doc.setFont("helvetica", "normal");
   doc.text("PERUMDAM TIRTA ARDHIA RINJANI KABUPATEN LOMBOK TENGAH", 14, 26);
 
-  const tableData = data.map((row, index) => {
-    let anomalyStatus = "ZONA VALID";
-    if (row.isCrossDistrict) anomalyStatus = "LINTAS WILAYAH";
-    else if (row.locationDeviationMeters && parseFloat(String(row.locationDeviationMeters)) > 50) {
-      anomalyStatus = "DEVIASI TINGGI";
-    }
-
-    const tglAudit = row.verifiedAt
-      ? new Date(row.verifiedAt).toLocaleDateString("id-ID")
-      : "-";
-
-    return [
-      index + 1,
-      row.referenceNo,
-      row.branchName,
-      row.detectedDistrict || "-",
-      row.itemName,
-      row.quantity,
-      anomalyStatus,
-      row.locationDeviationMeters ? parseFloat(String(row.locationDeviationMeters)).toFixed(2) : "-",
-      row.verificationStatus || row.evidenceStatus || "PENDING",
-      row.verificationNotes || "-",
-      tglAudit,
-      row.auditorName || "-",
-    ];
-  });
+  const tableData = data.map(auditExportRow);
 
   autoTable(doc, {
     startY: 35,
+    margin: { left: 14, right: 14 },
     head: [
       [
         "NO",
-        "NO. SPK",
+        "NO. SURAT JALAN",
         "CABANG ASAL",
         "KEC. FISIK",
         "NAMA AKSESORIS",
@@ -88,8 +64,7 @@ export function exportLaporanAuditSpiPdf(
       5: { halign: "center", cellWidth: 15 },
       6: { cellWidth: 25 },
       7: { halign: "center", cellWidth: 15 },
-      8: { halign: "center", cellWidth: 20 },
-      9: { cellWidth: 40 },
+      8: { halign: "center", cellWidth: 29 },
       10: { halign: "center", cellWidth: 20 },
       11: { cellWidth: 25 },
     },

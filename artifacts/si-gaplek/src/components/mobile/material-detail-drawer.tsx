@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { stockMovement, stockStatus } from "@/lib/branch-stock";
 import { useAuth } from "@/lib/auth-context";
 import {
   Building2,
@@ -45,6 +46,8 @@ interface BranchLedgerRow {
 
 interface MaterialDetailDrawerProps {
   item: MobileStockItem | null;
+  initialTab: "detail" | "ledger";
+  ledgerError: boolean;
   open: boolean;
   onClose: () => void;
   ledgerRows: BranchLedgerRow[];
@@ -58,6 +61,8 @@ interface MaterialDetailDrawerProps {
 
 export function MaterialDetailDrawer({
   item,
+  initialTab,
+  ledgerError,
   open,
   onClose,
   ledgerRows,
@@ -69,16 +74,18 @@ export function MaterialDetailDrawer({
   onNavigateRetur,
 }: MaterialDetailDrawerProps) {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"detail" | "ledger">("detail");
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [editMinVal, setEditMinVal] = useState<number>(item?.minimumStock ?? 5);
-  const canEditThreshold = user?.role === "ADMIN" || user?.role === "GUDANG";
+  const canEditThreshold = user?.role === "ADMIN" || user?.role === "GUDANG" ||
+    (user?.role === "CABANG" && user.branchId === item?.branchId);
 
   if (!item) return null;
 
   const minStock = item.minimumStock ?? 5;
-  const isSafe = item.quantity > minStock;
-  const isLow = item.quantity > 0 && item.quantity <= minStock;
-  const isOut = item.quantity <= 0;
+  const status = stockStatus(item);
+  const isSafe = status === "safe";
+  const isLow = status === "low";
+  const isOut = status === "out";
 
   return (
     <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
@@ -146,7 +153,7 @@ export function MaterialDetailDrawer({
               )}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              Info & Safety Stock
+              Detail stok
             </button>
             <button
               onClick={() => setActiveTab("ledger")}
@@ -171,7 +178,7 @@ export function MaterialDetailDrawer({
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="p-3 rounded-xl bg-muted/60">
                   <span className="text-[10px] font-semibold text-muted-foreground/80 block">
-                    Sisa Fisik Saat Ini
+                    Stok fisik
                   </span>
                   <div className="flex items-baseline gap-1 mt-0.5">
                     <span className="font-mono text-2xl font-semibold text-foreground">
@@ -182,8 +189,18 @@ export function MaterialDetailDrawer({
                 </div>
 
                 <div className="p-3 rounded-xl bg-muted/60">
+                  <span className="block text-xs text-muted-foreground">Cadangan retur</span>
+                  <strong className="text-xl tabular-nums">{formatNumber(item.reservedForReturn)}</strong>
+                  <span className="ml-1 text-xs text-muted-foreground">{item.unitName || "pcs"}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-primary/5">
+                  <span className="block text-xs text-muted-foreground">Tersedia</span>
+                  <strong className="text-xl tabular-nums text-primary">{formatNumber(item.availableQuantity)}</strong>
+                  <span className="ml-1 text-xs text-muted-foreground">{item.unitName || "pcs"}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-muted/60">
                   <span className="text-[10px] font-semibold text-muted-foreground/80 block">
-                    Batas Minimum (Safety)
+                    Batas minimum
                   </span>
                   <div className="flex items-baseline gap-1 mt-0.5">
                     <span className="font-mono text-2xl font-semibold text-amber-600 dark:text-amber-400">
@@ -250,7 +267,7 @@ export function MaterialDetailDrawer({
                   Ubah Ambang Batas Minimum Cabang
                 </span>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Sistem akan otomatis memberikan peringatan jika stok fisik berada di bawah angka ini.
+                  Stok ditandai menipis jika jumlah yang tersedia sama dengan atau kurang dari batas minimum.
                 </p>
 
                 <div className="flex items-center gap-2 pt-1">
@@ -279,10 +296,13 @@ export function MaterialDetailDrawer({
           {activeTab === "ledger" && (
             <div className="space-y-3">
               <span className="text-xs font-semibold text-foreground block">
-                Timeline Pergerakan Mutasi Fisik
+                Riwayat stok fisik
               </span>
+              <p className="text-xs text-muted-foreground">
+                Fisik {formatNumber(item.quantity)} · Cadangan retur {formatNumber(item.reservedForReturn)} · Tersedia {formatNumber(item.availableQuantity)}
+              </p>
 
-              {loadingLedger ? (
+              {ledgerError ? <p role="alert" className="text-xs text-destructive">Riwayat stok gagal dimuat.</p> : loadingLedger ? (
                 <div className="p-6 text-center text-xs text-muted-foreground">
                   Memuat riwayat mutasi...
                 </div>
@@ -308,15 +328,7 @@ export function MaterialDetailDrawer({
                         <div className="p-3 rounded-xl bg-muted/60 text-xs space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="font-semibold text-foreground">
-                              {m.movementType === "INSTALLATION"
-                                ? "Pemasangan Fisik (Keluar)"
-                                : m.movementType === "RECEIPT"
-                                ? "Penerimaan Surat Jalan (Masuk)"
-                                : m.movementType === "REJECTION_ROLLBACK"
-                                ? "Rollback Penolakan SPI"
-                                : m.movementType === "RETURN"
-                                ? "Retur ke Pusat"
-                                : m.movementType}
+                              {stockMovement(m.movementType)}
                             </span>
                             <span
                               className={cn(
@@ -361,14 +373,17 @@ export function MaterialDetailDrawer({
 
           <Button
             variant="default"
+            disabled={isOut && !item.reservedForReturn}
             onClick={() => {
               onClose();
-              onNavigatePemasangan();
+              if (isOut) onNavigateRetur();
+              else onNavigatePemasangan();
             }}
             className="flex-1 text-xs h-10 gap-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl shadow-xs font-semibold"
           >
-            <Wrench className="w-3.5 h-3.5" />
-            Catat Pasang
+            {isOut && item.reservedForReturn > 0
+              ? <><RotateCcw className="w-3.5 h-3.5" /> Lihat retur</>
+              : <><Wrench className="w-3.5 h-3.5" /> Catat Pasang</>}
           </Button>
         </DrawerFooter>
       </DrawerContent>

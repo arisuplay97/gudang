@@ -5,7 +5,13 @@ import net from "net";
 import dns from "dns/promises";
 import { requireAuth, requireRole } from "../lib/auth";
 import { rateLimit } from "../lib/security";
-import { pool } from "@workspace/db";
+import { and, eq, sql } from "drizzle-orm";
+import {
+  pool, db, branchStocksTable as stocks, returnsTable, installationEvidenceTable as evidence,
+  installationAllocationsTable as allocations, materialTrackingTable as tracking, branchesTable, usersTable,
+} from "@workspace/db";
+import { activeEvidence, availableStock, installationMismatch, installedUnits, reservedForReturn, returnScope } from "../lib/installation";
+import { technicianReport } from "../lib/installation-state";
 
 const router: IRouter = Router();
 
@@ -77,7 +83,15 @@ async function ensureSettingsTable() {
     console.error("ensureSettingsTable error:", err?.message || err);
   }
 }
-ensureSettingsTable();
+async function readAiSettings() {
+  try {
+    const result = await pool.query("SELECT value, updated_at, updated_by FROM system_settings WHERE key = 'ai_config'");
+    return result.rows[0];
+  } catch (err: any) {
+    if (err.code === "42P01") return undefined;
+    throw err;
+  }
+}
 
 function maskKey(key: string): string {
   return key.length > 8 ? `${key.slice(0, 4)}••••••••${key.slice(-4)}` : "••••••••";
@@ -165,15 +179,12 @@ function resolveEndpoint(baseUrl?: string, provider?: string): string {
 /**
  * GET /ai/config & /api/ai/config
  * Retrieves system-wide AI configuration from PostgreSQL system_settings.
- * Sensitive API keys are decrypted in memory for ADMIN, and masked for non-admins.
+ * Only the settings editor creates the table. Reads also work before the first save.
  */
 router.get(["/ai/config", "/api/ai/config"], requireAuth, async (req, res): Promise<void> => {
   try {
-    await ensureSettingsTable();
-    const result = await pool.query(
-      "SELECT key, value, updated_at, updated_by FROM system_settings WHERE key = 'ai_config'"
-    );
-    const rawConfig = result.rows[0]?.value || null;
+    const settings = await readAiSettings();
+    const rawConfig = settings?.value;
     if (!rawConfig) {
       res.json({ config: null });
       return;
@@ -191,8 +202,8 @@ router.get(["/ai/config", "/api/ai/config"], requireAuth, async (req, res): Prom
 
     res.json({
       config,
-      updatedAt: result.rows[0]?.updated_at,
-      updatedBy: result.rows[0]?.updated_by,
+      updatedAt: settings.updated_at,
+      updatedBy: settings.updated_by,
     });
   } catch (err: any) {
     console.error("Failed to fetch AI config:", err);
@@ -281,36 +292,36 @@ router.post(["/ai/config", "/api/ai/config"], requireAuth, requireRole("ADMIN"),
  * TIARA tidak pernah menerima kemampuan menulis: tidak ada function/tool-calling,
  * tidak ada mutasi DB; AI hanya membaca ringkasan data ini lalu menjawab teks.
  */
-async function buildServerContext(role: string, branchId: number | null): Promise<string> {
-  const branchFilter = role === "CABANG" && branchId ? `AND mt.branch_id = ${Number(branchId)}` : "";
-  const stockFilter = role === "CABANG" && branchId ? `AND bs.branch_id = ${Number(branchId)}` : "";
+export async function buildServerContext(role: string, branchId: number | null): Promise<string> {
+  const branch = role === "CABANG" ? branchId : null;
+  if (role === "CABANG" && !branch) return "Akun belum terhubung ke cabang. Data cabang tidak tersedia.";
+  const branchFilter = branch ? sql`and mt.branch_id = ${branch}` : sql``;
   try {
-    const q = (sqlText: string) => pool.query(sqlText);
-    const [summary, stockByBranch, pendingVerif, obligations, techBoard, recentTx, returRecent] = await Promise.all([
-      q(`SELECT
-          (SELECT count(*) FROM material_tracking WHERE status NOT IN ('TERVERIFIKASI','SELESAI') ${branchFilter}) AS aktif,
-          (SELECT count(*) FROM material_tracking WHERE status = 'TERVERIFIKASI' ${branchFilter}) AS terverifikasi,
-          (SELECT count(*) FROM installation_evidence WHERE status = 'PENDING') AS bukti_pending,
-          (SELECT count(*) FROM installation_evidence WHERE location_mismatch = true) AS mismatch`),
-      q(`SELECT b.name AS cabang, SUM(bs.quantity) AS unit
-          FROM branch_stocks bs JOIN branches b ON b.id = bs.branch_id
-          WHERE true ${stockFilter} GROUP BY b.name ORDER BY unit DESC LIMIT 8`),
-      q(`SELECT count(*) AS n FROM installation_evidence WHERE status='PENDING'`),
-      q(`SELECT ia.quantity - COALESCE(ia.installed_qty, ia.quantity) - ia.returned_qty AS sisa,
+    const [records, stockByBranch, obligations, recentTx, returRecent] = await Promise.all([
+      db.select({
+        branchId: evidence.branchId, branchName: branchesTable.name, status: evidence.status,
+        technicianNames: evidence.technicianNames, capturedByName: usersTable.fullName,
+        quantity: installedUnits, mismatch: installationMismatch,
+      }).from(evidence)
+        .innerJoin(allocations, eq(allocations.id, evidence.allocationId))
+        .innerJoin(tracking, and(eq(tracking.id, evidence.trackingId), eq(evidence.branchId, tracking.branchId)))
+        .innerJoin(branchesTable, eq(branchesTable.id, evidence.branchId))
+        .leftJoin(usersTable, eq(usersTable.id, evidence.capturedBy))
+        .where(and(activeEvidence, branch ? eq(evidence.branchId, branch) : undefined)),
+      db.execute(sql`SELECT b.name AS cabang, sum(${stocks.quantity}) AS fisik,
+          sum(${reservedForReturn}) AS cadangan, sum(${availableStock}) AS tersedia
+          FROM ${stocks} JOIN branches b ON b.id = ${stocks.branchId}
+          ${branch ? sql`where b.id = ${branch}` : sql``} GROUP BY b.id ORDER BY b.name`),
+      db.execute(sql`SELECT ia.quantity - COALESCE(ia.installed_qty, ia.quantity) - ia.returned_qty AS sisa,
                ia.return_due_at
           FROM installation_allocations ia
           JOIN material_tracking mt ON mt.id = ia.tracking_id
           WHERE ia.status='VERIFIED'
             AND ia.quantity - COALESCE(ia.installed_qty, ia.quantity) - ia.returned_qty > 0 ${branchFilter}`),
-      q(`SELECT ie.technician_names AS nama, count(*) AS pasang,
-               SUM(CASE WHEN ie.status='TERVERIFIKASI' THEN 1 ELSE 0 END) AS lolos,
-               SUM(CASE WHEN ie.status='DITOLAK' THEN 1 ELSE 0 END) AS ditolak
-          FROM installation_evidence ie
-          JOIN material_tracking mt ON mt.id = ie.tracking_id
-          WHERE ie.technician_names IS NOT NULL ${branchFilter}
-          GROUP BY ie.technician_names ORDER BY pasang DESC LIMIT 5`),
-      q(`SELECT reference_no, transaction_date, status FROM stock_out ORDER BY created_at DESC LIMIT 5`),
-      q(`SELECT reference_no, transaction_date FROM returns ORDER BY created_at DESC LIMIT 5`),
+      db.execute(sql`SELECT reference_no, status FROM stock_out
+          ${branch ? sql`where destination_branch_id = ${branch}` : sql``} ORDER BY created_at DESC LIMIT 5`),
+      db.execute(sql`SELECT reference_no FROM ${returnsTable}
+          ${branch ? sql`where ${returnScope(branch)}` : sql``} ORDER BY created_at DESC LIMIT 5`),
     ]);
 
     const nowMs = Date.now();
@@ -319,16 +330,19 @@ async function buildServerContext(role: string, branchId: number | null): Promis
       returAktif += Number(r.sisa);
       if (r.return_due_at && new Date(r.return_due_at).getTime() < nowMs) returLewat += Number(r.sisa);
     }
-    const s = summary.rows[0] || {};
+    const { summary, leaderboard } = technicianReport(records);
+    const pending = records.filter(r => r.status === "PENDING").length;
+    const verified = records.reduce((n, r) => n + (r.status === "TERVERIFIKASI" ? r.quantity : 0), 0);
+    const mismatch = records.filter(r => r.mismatch).length;
     return [
       "[RINGKASAN DATA SISTEM (read-only, dirakit server)]",
-      `Material aktif dilacak: ${s.aktif ?? 0}; Terverifikasi SPI: ${s.terverifikasi ?? 0}; Bukti menunggu verifikasi: ${s.bukti_pending ?? 0}; Titik deviasi GIS: ${s.mismatch ?? 0}.`,
-      `Stok fisik per cabang: ${stockByBranch.rows.map(r => `${r.cabang}=${r.unit}`).join(", ") || "belum ada data"}.`,
-      `Selisih pemasangan wajib retur ke gudang (SLA 7 hari): ${returAktif} unit aktif, ${returLewat} unit lewat SLA.`,
-      `Teknisi teratas (pemasangan/lolos/ditolak): ${techBoard.rows.map(r => `${r.nama}: ${r.pasang}/${r.lolos}/${r.ditolak}`).join("; ") || "belum ada data"}.`,
+      `Terpasang: ${summary.totalUnitsInstalled} unit di ${summary.totalInstallations} titik, termasuk ${verified} unit terverifikasi SPI. Bukti menunggu verifikasi: ${pending}; Titik deviasi GIS: ${mismatch}.`,
+      `Stok per cabang: ${stockByBranch.rows.map(r => `${r.cabang}: fisik ${r.fisik}, cadangan retur ${r.cadangan}, tersedia untuk dipasang ${r.tersedia}`).join("; ") || "belum ada data"}.`,
+      `Selisih pemasangan wajib dikembalikan ke gudang dalam 7 hari setelah verifikasi SPI: ${returAktif} unit belum dikembalikan, ${returLewat} unit telat.`,
+      `Teknisi teratas (jangan jumlahkan pekerjaan tim): ${leaderboard.slice(0, 5).map(r => `${r.name} (${r.branchName}): ${r.totalUnits} unit, ${r.count} titik, ${r.verifiedCount} titik terverifikasi`).join("; ") || "belum ada data"}.`,
       `Distribusi terbaru: ${recentTx.rows.map(r => `${r.reference_no} (${r.status})`).join(", ") || "-"}.`,
       `Retur terbaru: ${returRecent.rows.map(r => r.reference_no).join(", ") || "-"}.`,
-      "Aturan sistem: selisih alokasi yang tidak terpasang wajib diretur ke gudang dalam 7 hari sejak verifikasi SPI; tidak boleh menjadi stok cabang.",
+      "Pasang dalam 7 hari sejak diterima cabang. Cadangan retur termasuk selisih yang menunggu verifikasi SPI dan tidak boleh dipakai untuk pemasangan baru.",
     ].join("\n");
   } catch (err: any) {
     console.error("buildServerContext error:", err?.message);
@@ -357,9 +371,7 @@ router.post(["/ai/chat", "/api/ai/chat"], requireAuth, aiLimiter, async (req, re
     const mergedContext = serverContext + (context ? `\n\n[ konteks tambahan dari pengguna ]\n${context}` : "");
 
     // Retrieve active AI config from system_settings
-    await ensureSettingsTable();
-    const configRes = await pool.query("SELECT value FROM system_settings WHERE key = 'ai_config'");
-    const config = configRes.rows[0]?.value;
+    const config = (await readAiSettings())?.value;
 
     if (!config) {
       res.status(400).json({ error: "Konfigurasi AI belum disetel oleh Administrator pada sistem." });

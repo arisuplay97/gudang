@@ -36,33 +36,8 @@ import {
   IconPetaGis,
 } from "@/components/mobile/mobile-feature-icons";
 
-interface BranchStockRow {
-  id: number;
-  branchId: number;
-  branchName: string;
-  itemId: number;
-  itemCode: string;
-  itemName: string;
-  categoryName: string | null;
-  unitName: string | null;
-  quantity: number;
-  minimumStock: number;
-  maximumStock?: number;
-  usage30d?: number;
-  dailyBurnRate?: number;
-  runoutDays?: number | null;
-  updatedAt: string;
-}
-
-interface DashboardStats {
-  branchId: number | null;
-  branchName: string;
-  activeShipmentsCount: number;
-  pendingUnitsCount: number;
-  receivedUnitsCount: number;
-  installedUnitsCount: number;
-  verifiedUnitsCount: number;
-}
+import { stockStatus, type BranchStockRow } from "@/lib/branch-stock";
+import { countdown, initialFilters, percent, summarize, useAnalytics } from "@/components/dashboard/data";
 
 interface Shipment {
   id: number;
@@ -90,10 +65,10 @@ export function MobileBranchHome() {
     refetchInterval: 30_000,
   });
 
-  const { data: statsData } = useQuery<DashboardStats>({
-    queryKey: ["branch-dashboard-stats"],
-    queryFn: () => apiFetch<DashboardStats>("/api/branch/dashboard-stats"),
-  });
+  const { data, isError: analyticsError } = useAnalytics(initialFilters);
+  const summary = summarize(data?.progress ?? []);
+  const received = summary.total - summary.counts[0];
+  const installedPercent = percent(summary.installed, received);
 
   const { data: shipmentsData } = useQuery<{ data: Shipment[] } | Shipment[]>({
     queryKey: ["branch-shipments"],
@@ -113,22 +88,26 @@ export function MobileBranchHome() {
   // Statistics
   const stockStats = useMemo(() => {
     let totalUnits = 0;
+    let physical = 0;
+    let reserved = 0;
     let safeCount = 0;
     let lowCount = 0;
     let outCount = 0;
 
     for (const item of allStocks) {
-      totalUnits += item.quantity;
-      const minStock = item.minimumStock ?? 5;
-      if (item.quantity <= 0) outCount++;
-      else if (item.quantity <= minStock) lowCount++;
+      totalUnits += item.availableQuantity;
+      physical += item.quantity;
+      reserved += item.reservedForReturn;
+      const status = stockStatus(item);
+      if (status === "out") outCount++;
+      else if (status === "low") lowCount++;
       else safeCount++;
     }
 
     const totalItems = allStocks.length || 1;
     const safePercent = Math.round((safeCount / totalItems) * 100);
 
-    return { totalUnits, safeCount, lowCount, outCount, totalItems: allStocks.length, safePercent };
+    return { physical, reserved, totalUnits, safeCount, lowCount, outCount, totalItems: allStocks.length, safePercent };
   }, [allStocks]);
 
   const pendingShipments = shipments.filter((s) => s.receiptStatus !== "COMPLETED");
@@ -172,6 +151,9 @@ export function MobileBranchHome() {
             <span className="text-[13px] text-muted-foreground">unit</span>
           </div>
 
+          <p className="mt-2 text-xs tabular-nums text-muted-foreground">
+            Stok fisik {formatNumber(stockStats.physical)} · Cadangan retur {formatNumber(stockStats.reserved)}
+          </p>
           <div className="mt-5 grid grid-cols-3 gap-3">
             {[
               { value: stockStats.safeCount, label: "Aman", dot: "bg-emerald-500" },
@@ -190,7 +172,35 @@ export function MobileBranchHome() {
         </div>
       </div>
 
-      {/* ── 2. FEATURE SHORTCUTS GRID (6 Core Squircle Cards + Dedicated Titik GIS Hero) ── */}
+      {(analyticsError || summary.waiting > 0 || !!data?.returns.units) && (
+        <section className="space-y-2 px-5 text-xs">
+          <h2 className="text-sm font-semibold">Perlu tindakan</h2>
+          {analyticsError && <p role="alert">Pengingat belum termuat. Periksa pemasangan dan retur.</p>}
+          {summary.waiting > 0 && (
+            <button onClick={() => navigate("/cabang/pemasangan")} className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card p-3 text-left">
+              <span>
+                <b className="block">{summary.waiting} unit belum dipasang</b>
+                <span className="mt-1 block text-muted-foreground">Wajib dipasang dalam 7 hari sejak diterima.</span>
+              </span>
+              <b className={summary.late ? "text-destructive" : "text-primary"}>
+                {summary.late ? `${summary.late} unit telat` : countdown(summary.nextDeadline)}
+              </b>
+            </button>
+          )}
+          {!!data?.returns.units && (
+            <button onClick={() => navigate("/transaksi/retur")} className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card p-3 text-left">
+              <span>
+                <b className="block">{data.returns.units} unit wajib diretur</b>
+                <span className="mt-1 block text-muted-foreground">Kembalikan dalam 7 hari setelah verifikasi SPI.</span>
+              </span>
+              <b className={data.returns.due && Date.parse(data.returns.due) < Date.now() ? "text-destructive" : "text-primary"}>
+                {countdown(data.returns.due) || "Retur"}
+              </b>
+            </button>
+          )}
+        </section>
+      )}
+
       <div className="px-5 space-y-3">
         <div className="flex items-center justify-between px-0.5">
           <p className="text-[15px] font-semibold tracking-tight text-foreground">
@@ -303,48 +313,36 @@ export function MobileBranchHome() {
               </p>
             </div>
           </div>
-          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors">
+          <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
             <ArrowUpRight className="w-4 h-4" />
           </div>
         </button>
       </div>
 
-      {/* ── 3. MONTHLY USAGE PROGRESS (Clean Solid Bar) ── */}
-      <div className="px-5">
+      {data && <div className="px-5">
         <div className="p-4 rounded-3xl bg-card space-y-3 shadow-[var(--surface-shadow)]">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-foreground">
-              Pemakaian Aksesoris Bulan Ini
+              Progres pemasangan
             </span>
             <span className="font-semibold text-foreground">
-              {statsData?.installedUnitsCount ?? 0} Unit Terpasang
+              {formatNumber(summary.installed)} unit terpasang
             </span>
           </div>
 
-          {/* Progress Bar (Clean Solid Emerald Bar) */}
           <div className="h-2.5 w-full rounded-full bg-muted/60 overflow-hidden">
             <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{
-                width: `${Math.min(
-                  Math.round(((statsData?.installedUnitsCount ?? 0) / 100) * 100),
-                  100
-                )}%`,
-              }}
+              className="h-full bg-primary rounded-full transition-all duration-500"
+              style={{ width: `${installedPercent}%` }}
             />
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>
-              {Math.min(
-                Math.round(((statsData?.installedUnitsCount ?? 0) / 100) * 100),
-                100
-              )}% dari target alokasi bulanan
-            </span>
-            <span>Target 100 unit</span>
+            <span>{installedPercent}% dari unit diterima</span>
+            <span>{formatNumber(received)} unit diterima</span>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* ── 4. TIM LAPANGAN CABANG (ala "Recipient" Image 2) ── */}
       <div className="px-5 space-y-2.5">

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
-import { eq, desc, sql, and, gte, lte } from "drizzle-orm";
+import { eq, desc, sql, and, gte, lt } from "drizzle-orm";
 import {
   db,
   itemsTable,
@@ -16,16 +16,29 @@ import {
   materialTrackingTable,
   installationAllocationsTable,
   installationEvidenceTable,
-  materialReceiptsTable,
   branchStocksTable,
 } from "@workspace/db";
 import { GetStockReportQueryParams, GetTransactionReportQueryParams, ListAuditLogsQueryParams } from "@workspace/api-zod";
 import { requireAuth, requireRole } from "../lib/auth";
+import {
+  activeEvidence, availableStock, evidenceNote, evidenceTime, installedUnits,
+  reportedUnits, reservedForReturn, validEvidenceGps,
+} from "../lib/installation";
+import { technicianReport } from "../lib/installation-state";
 
 const router: IRouter = Router();
 
+router.use("/reports", requireAuth, (req, res, next) => {
+  if (req.session.userRole === "CABANG" && !req.session.branchId) {
+    res.status(403).json({ error: "Akun belum terhubung ke cabang." });
+    return;
+  }
+  next();
+});
+
 router.get("/reports/stock", requireAuth, async (req, res): Promise<void> => {
   const qp = GetStockReportQueryParams.safeParse(req.query);
+  const scoped = req.session.userRole === "CABANG";
 
   // Ambil data barang beserta agregasi total stok di seluruh cabang
   const rows = await db
@@ -46,23 +59,28 @@ router.get("/reports/stock", requireAuth, async (req, res): Promise<void> => {
   const branchStocks = await db
     .select({
       itemId: branchStocksTable.itemId,
-      totalStock: sql<number>`COALESCE(SUM(${branchStocksTable.quantity}), 0)`,
+      totalStock: sql`sum(${branchStocksTable.quantity})`.mapWith(Number),
+      availableQuantity: sql`sum(${availableStock})`.mapWith(Number),
+      reservedForReturn: sql`sum(${reservedForReturn})`.mapWith(Number),
+      minimumStock: sql`sum(${branchStocksTable.minimumStock})`.mapWith(Number),
     })
     .from(branchStocksTable)
+    .where(scoped ? eq(branchStocksTable.branchId, req.session.branchId) : undefined)
     .groupBy(branchStocksTable.itemId);
 
-  const stockMap = new Map<number, number>();
-  for (const bs of branchStocks) {
-    stockMap.set(bs.itemId, Number(bs.totalStock) || 0);
-  }
-
-  let filtered = rows;
+  const stockMap = new Map(branchStocks.map(row => [row.itemId, row]));
+  const term = String(req.query.search ?? "").trim().toLowerCase();
+  let filtered = rows.filter(row => (!scoped || stockMap.has(row.itemId)) &&
+    (!term || [row.itemCode, row.itemName, row.categoryName].some(text => text?.toLowerCase().includes(term))));
   if (qp.success && qp.data.categoryId) {
     filtered = filtered.filter(r => r.categoryId === qp.data.categoryId);
   }
 
   res.json(filtered.map(r => {
-    const curStock = stockMap.get(r.itemId) || 0;
+    const stock = stockMap.get(r.itemId);
+    const curStock = stock?.totalStock ?? 0;
+    const availableQuantity = stock?.availableQuantity ?? 0;
+    const minimumStock = stock?.minimumStock ?? 0;
     const price = parseFloat(r.unitPrice || 0);
     return {
       itemId: r.itemId,
@@ -71,14 +89,17 @@ router.get("/reports/stock", requireAuth, async (req, res): Promise<void> => {
       categoryName: r.categoryName,
       unitName: r.unitName,
       currentStock: curStock,
+      availableQuantity,
+      reservedForReturn: stock?.reservedForReturn ?? 0,
+      minimumStock,
       unitPrice: price,
       totalValue: curStock * price,
-      status: curStock <= 0 ? "habis" : curStock <= 5 ? "menipis" : "aman",
+      status: availableQuantity <= 0 ? "habis" : availableQuantity <= minimumStock ? "menipis" : "aman",
     };
   }));
 });
 
-router.get("/reports/transactions", requireAuth, async (req, res): Promise<void> => {
+router.get("/reports/transactions", requireRole("ADMIN", "GUDANG", "SPI"), async (req, res): Promise<void> => {
   const qp = GetTransactionReportQueryParams.safeParse(req.query);
 
   const stockInRows = await db
@@ -126,7 +147,7 @@ router.get("/reports/transactions", requireAuth, async (req, res): Promise<void>
   })));
 });
 
-router.get("/reports/inventory-value", requireAuth, async (_req, res): Promise<void> => {
+router.get("/reports/inventory-value", requireAuth, async (req, res): Promise<void> => {
   const branchStocks = await db
     .select({
       itemId: branchStocksTable.itemId,
@@ -136,7 +157,8 @@ router.get("/reports/inventory-value", requireAuth, async (_req, res): Promise<v
     })
     .from(branchStocksTable)
     .innerJoin(itemsTable, eq(branchStocksTable.itemId, itemsTable.id))
-    .leftJoin(categoriesTable, eq(itemsTable.categoryId, categoriesTable.id));
+    .leftJoin(categoriesTable, eq(itemsTable.categoryId, categoriesTable.id))
+    .where(req.session.userRole === "CABANG" ? eq(branchStocksTable.branchId, req.session.branchId) : undefined);
 
   const totalItems = branchStocks.length;
   const totalValue = branchStocks.reduce((sum, i) => sum + (i.quantity * parseFloat(i.unitPrice || 0)), 0);
@@ -160,21 +182,35 @@ router.get("/reports/inventory-value", requireAuth, async (_req, res): Promise<v
 router.get("/reports/technicians", requireAuth, async (req, res): Promise<void> => {
   try {
     const { branchId, startDate, endDate, search } = req.query;
+    const summaryOnly = req.query.summaryOnly === "true";
 
     const conditions: any[] = [];
+    if (summaryOnly) conditions.push(activeEvidence, sql`${installedUnits} > 0`);
+    if (req.session.userRole === "CABANG") {
+      conditions.push(eq(installationEvidenceTable.branchId, req.session.branchId));
+    }
     if (branchId && branchId !== "all") {
-      conditions.push(eq(installationEvidenceTable.branchId, parseInt(branchId as string)));
+      if (!/^[1-9]\d*$/.test(String(branchId)) || Number(branchId) > 2147483647) {
+        res.status(400).json({ error: "Cabang tidak valid." }); return;
+      }
+      conditions.push(eq(installationEvidenceTable.branchId, Number(branchId)));
     }
-    if (startDate) {
-      conditions.push(gte(installationEvidenceTable.createdAt, new Date(startDate as string)));
+    for (const [day, end] of [[startDate, false], [endDate, true]] as const) {
+      if (!day) continue;
+      const at = Date.parse(`${day}T00:00:00+08:00`);
+      if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(at)
+        || new Date(at + 8 * 3_600_000).toISOString().slice(0, 10) !== day) {
+        res.status(400).json({ error: "Tanggal laporan tidak valid." }); return;
+      }
+      conditions.push(end ? lt(evidenceTime, new Date(at + 86_400_000)) : gte(evidenceTime, new Date(at)));
     }
-    if (endDate) {
-      conditions.push(lte(installationEvidenceTable.createdAt, new Date(endDate as string)));
+    if (startDate && endDate && startDate > endDate) {
+      res.status(400).json({ error: "Tanggal akhir mendahului tanggal awal." }); return;
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const rows = await db
+    const records = await db
       .select({
         id: installationEvidenceTable.id,
         uuid: installationEvidenceTable.uuid,
@@ -186,8 +222,6 @@ router.get("/reports/technicians", requireAuth, async (req, res): Promise<void> 
         capturedByName: usersTable.fullName,
         technicianNames: installationEvidenceTable.technicianNames,
         technicianIds: installationEvidenceTable.technicianIds,
-        photoUrl: installationEvidenceTable.photoUrl,
-        photoAfterUrl: installationEvidenceTable.photoAfterUrl,
         latitude: installationEvidenceTable.latitude,
         longitude: installationEvidenceTable.longitude,
         status: installationEvidenceTable.status,
@@ -195,59 +229,28 @@ router.get("/reports/technicians", requireAuth, async (req, res): Promise<void> 
         clientCaptureTime: installationEvidenceTable.clientCaptureTime,
         itemName: itemsTable.name,
         itemCode: itemsTable.code,
-        quantity: installationAllocationsTable.quantity,
+        quantity: summaryOnly ? installedUnits : reportedUnits,
         referenceNo: stockOutTable.referenceNo,
       })
       .from(installationEvidenceTable)
       .leftJoin(branchesTable, eq(installationEvidenceTable.branchId, branchesTable.id))
       .leftJoin(usersTable, eq(installationEvidenceTable.capturedBy, usersTable.id))
-      .leftJoin(installationAllocationsTable, eq(installationEvidenceTable.allocationId, installationAllocationsTable.id))
-      .leftJoin(materialTrackingTable, eq(installationEvidenceTable.trackingId, materialTrackingTable.id))
+      .innerJoin(installationAllocationsTable, eq(installationEvidenceTable.allocationId, installationAllocationsTable.id))
+      .innerJoin(materialTrackingTable, and(
+        eq(installationEvidenceTable.trackingId, materialTrackingTable.id),
+        eq(installationEvidenceTable.branchId, materialTrackingTable.branchId),
+      ))
       .leftJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
       .leftJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
       .leftJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
       .where(whereClause)
-      .orderBy(desc(installationEvidenceTable.createdAt));
+      .orderBy(desc(evidenceTime));
 
-    // Rekap per teknisi
-    const techMap = new Map<string, { name: string; count: number; totalUnits: number; branchName: string; verifiedCount: number }>();
-
-    for (const r of rows) {
-      const rawNames = r.technicianNames 
-        ? r.technicianNames.split(",").map(n => n.trim()).filter(Boolean)
-        : [r.capturedByName || "Teknisi Lapangan"];
-
-      for (const name of rawNames) {
-        if (!techMap.has(name)) {
-          techMap.set(name, {
-            name,
-            count: 0,
-            totalUnits: 0,
-            branchName: r.branchName || "-",
-            verifiedCount: 0,
-          });
-        }
-        const entry = techMap.get(name)!;
-        entry.count += 1;
-        entry.totalUnits += (Number(r.quantity) || 1);
-        if (r.status === "TERVERIFIKASI") entry.verifiedCount += 1;
-      }
-    }
-
-    let leaderboard = Array.from(techMap.values()).sort((a, b) => b.totalUnits - a.totalUnits);
-    if (search) {
-      const s = String(search).toLowerCase();
-      leaderboard = leaderboard.filter(t => t.name.toLowerCase().includes(s) || t.branchName.toLowerCase().includes(s));
-    }
-
+    const { summary, leaderboard, rows } = technicianReport(records, String(search ?? ""));
     res.json({
-      summary: {
-        totalInstallations: rows.length,
-        totalUnitsInstalled: rows.reduce((sum, r) => sum + (Number(r.quantity) || 1), 0),
-        totalTechnicians: techMap.size,
-      },
+      summary,
       leaderboard,
-      records: rows.map(r => ({
+      records: summaryOnly ? [] : rows.map(r => ({
         ...r,
         createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
         clientCaptureTime: r.clientCaptureTime instanceof Date ? r.clientCaptureTime.toISOString() : r.clientCaptureTime,
@@ -289,213 +292,83 @@ router.get("/audit-logs", requireAuth, requireRole("ADMIN", "SPI"), async (req, 
   })));
 });
 
-// ─── LAPORAN PEMASANGAN AKSESORIS PIPA (BERDASARKAN MATERIAL TRACKING) ───
+const reportDate = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Makassar", day: "2-digit", month: "2-digit", year: "numeric",
+});
+
+// One active proof per installation point, regardless of how many QRs it covers.
 router.get("/reports/pemasangan-aksesoris", requireAuth, async (req, res): Promise<void> => {
   const { branchId, month, year, search } = req.query;
-
-  // 1. Ambil data Material Tracking berserta item, stock out, cabang, dan user
-  const trackingRows = await db
+  const conditions = [activeEvidence, sql`${installedUnits} > 0`];
+  if (req.session.userRole === "CABANG") {
+    conditions.push(eq(installationEvidenceTable.branchId, req.session.branchId));
+  }
+  if (branchId && branchId !== "all") {
+    conditions.push(/^[1-9]\d*$/.test(String(branchId)) && Number(branchId) <= 2147483647
+      ? eq(installationEvidenceTable.branchId, Number(branchId))
+      : eq(branchesTable.name, String(branchId)));
+  }
+  if ((month && month !== "all" && !/^(0?[1-9]|1[0-2])$/.test(String(month))) ||
+      (year && year !== "all" && !/^\d{4}$/.test(String(year)))) {
+    res.status(400).json({ error: "Periode pemasangan tidak valid." }); return;
+  }
+  const localDate = sql`(${evidenceTime} at time zone 'Asia/Makassar')`;
+  if (month && month !== "all") conditions.push(sql`extract(month from ${localDate}) = ${Number(month)}`);
+  if (year && year !== "all") conditions.push(sql`extract(year from ${localDate}) = ${Number(year)}`);
+  const rows = await db
     .select({
-      trackingId: materialTrackingTable.id,
-      trackingUuid: materialTrackingTable.uuid,
-      trackingStatus: materialTrackingTable.status,
+      id: installationEvidenceTable.allocationId,
+      status: installationEvidenceTable.status,
+      installedAt: evidenceTime,
+      location: evidenceNote,
+      validGps: validEvidenceGps,
+      latitude: installationEvidenceTable.latitude,
+      longitude: installationEvidenceTable.longitude,
+      technicianNames: installationEvidenceTable.technicianNames,
+      capturedByName: usersTable.fullName,
       receivedAt: materialTrackingTable.receivedAt,
-      installedAt: materialTrackingTable.installedAt,
-      slaStartAt: materialTrackingTable.slaStartAt,
       branchId: materialTrackingTable.branchId,
       branchName: branchesTable.name,
-      stockOutId: stockOutTable.id,
       referenceNo: stockOutTable.referenceNo,
-      transactionDate: stockOutTable.transactionDate,
-      releasedAt: stockOutTable.releasedAt,
       stockOutNotes: stockOutTable.notes,
-      requestedBy: stockOutTable.requestedBy,
-      stockOutCreatedByName: usersTable.fullName,
-      itemId: itemsTable.id,
-      itemCode: itemsTable.code,
       itemName: itemsTable.name,
       unitName: unitsTable.name,
-      itemQuantity: stockOutItemsTable.quantity,
+      quantity: installedUnits,
     })
-    .from(materialTrackingTable)
+    .from(installationEvidenceTable)
+    .innerJoin(installationAllocationsTable, eq(installationAllocationsTable.id, installationEvidenceTable.allocationId))
+    .innerJoin(materialTrackingTable, and(
+      eq(materialTrackingTable.id, installationEvidenceTable.trackingId),
+      eq(materialTrackingTable.branchId, installationEvidenceTable.branchId),
+    ))
     .innerJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
     .innerJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
     .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
     .leftJoin(unitsTable, eq(itemsTable.unitId, unitsTable.id))
     .leftJoin(branchesTable, eq(materialTrackingTable.branchId, branchesTable.id))
-    .leftJoin(usersTable, eq(stockOutTable.createdBy, usersTable.id))
-    .orderBy(desc(stockOutTable.transactionDate), desc(materialTrackingTable.id));
+    .leftJoin(usersTable, eq(installationEvidenceTable.capturedBy, usersTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(evidenceTime), desc(installationEvidenceTable.id));
 
-  // 2. Ambil bukti foto pemasangan (installation_evidence) & alokasi titik
-  const enrichedRows = await Promise.all(
-    trackingRows.map(async (tr) => {
-      // Ambil foto bukti fisik pemasangan lapangan
-      const [evidence] = await db
-        .select({
-          id: installationEvidenceTable.id,
-          latitude: installationEvidenceTable.latitude,
-          longitude: installationEvidenceTable.longitude,
-          clientCaptureTime: installationEvidenceTable.clientCaptureTime,
-          createdAt: installationEvidenceTable.createdAt,
-          capturedByName: usersTable.fullName,
-        })
-        .from(installationEvidenceTable)
-        .leftJoin(usersTable, eq(installationEvidenceTable.capturedBy, usersTable.id))
-        .where(eq(installationEvidenceTable.trackingId, tr.trackingId))
-        .orderBy(desc(installationEvidenceTable.createdAt))
-        .limit(1);
-
-      // Ambil alokasi kuantitas & koordinat
-      const [alloc] = await db
-        .select({
-          id: installationAllocationsTable.id,
-          quantity: installationAllocationsTable.quantity,
-          plannedLatitude: installationAllocationsTable.plannedLatitude,
-          plannedLongitude: installationAllocationsTable.plannedLongitude,
-        })
-        .from(installationAllocationsTable)
-        .where(eq(installationAllocationsTable.trackingId, tr.trackingId))
-        .orderBy(desc(installationAllocationsTable.createdAt))
-        .limit(1);
-
-      // Ambil riwayat scan penerimaan QR cabang jika ada
-      const [receipt] = await db
-        .select({
-          receivedAt: materialReceiptsTable.receivedAt,
-          receiverName: usersTable.fullName,
-        })
-        .from(materialReceiptsTable)
-        .leftJoin(usersTable, eq(materialReceiptsTable.receivedBy, usersTable.id))
-        .where(eq(materialReceiptsTable.transactionId, tr.stockOutId))
-        .limit(1);
-
-      // Tanggal Ambil: ketika barang keluar dari gudang / barang diterima cabang via scan QR
-      const rawAmbil = tr.receivedAt || receipt?.receivedAt || tr.releasedAt || tr.transactionDate;
-      const dAmbil = new Date(rawAmbil);
-      const tanggalAmbil = `${String(dAmbil.getDate()).padStart(2, '0')}/${String(dAmbil.getMonth() + 1).padStart(2, '0')}/${dAmbil.getFullYear()}`;
-
-      // Tanggal Terpasang: langsung tanggal pemasangan berdasarkan foto bukti di lapangan
-      const rawPasang = evidence?.clientCaptureTime || tr.installedAt || evidence?.createdAt;
-      let tanggalTerpasang = "-";
-      if (rawPasang) {
-        const dPasang = new Date(rawPasang);
-        tanggalTerpasang = `${String(dPasang.getDate()).padStart(2, '0')}/${String(dPasang.getMonth() + 1).padStart(2, '0')}/${dPasang.getFullYear()}`;
-      }
-
-      // Titik Koordinat: koordinat GPS dari foto pemasangan
-      let titikKoordinat = "-";
-      if (evidence?.latitude && evidence?.longitude) {
-        titikKoordinat = `${parseFloat(evidence.latitude).toFixed(4)}, ${parseFloat(evidence.longitude).toFixed(4)}`;
-      } else if (alloc?.plannedLatitude && alloc?.plannedLongitude) {
-        titikKoordinat = `${parseFloat(alloc.plannedLatitude).toFixed(4)}, ${parseFloat(alloc.plannedLongitude).toFixed(4)}`;
-      }
-
-      // Petugas: petugas yang mengambil foto pemasangan langsung atau petugas penerima QR
-      const petugasList = [];
-      if (evidence?.capturedByName) petugasList.push(evidence.capturedByName);
-      if (receipt?.receiverName && !petugasList.includes(receipt.receiverName)) petugasList.push(receipt.receiverName);
-      if (tr.requestedBy && !petugasList.includes(tr.requestedBy)) petugasList.push(tr.requestedBy);
-      if (petugasList.length === 0) petugasList.push(tr.stockOutCreatedByName || "Petugas Cabang");
-
-      // Lokasi Terpasang
-      let lokasi = tr.branchName || "Lombok Tengah";
-      if (tr.stockOutNotes?.includes(" - ")) {
-        lokasi = tr.stockOutNotes.split(" - ")[1].trim();
-      } else if (tr.stockOutNotes?.includes("ke Cabang ")) {
-        lokasi = tr.stockOutNotes.split("ke Cabang ")[1].trim();
-      }
-
-      // Keterangan
-      let keterangan = tr.stockOutNotes || "Pemasangan Aksesoris & Pipa Distribusi";
-      if (keterangan.includes(" - ")) {
-        keterangan = keterangan.split(" - ")[0].trim();
-      }
-
-      return {
-        trackingId: tr.trackingId,
-        stockOutId: tr.stockOutId,
-        referenceNo: tr.referenceNo,
-        tanggalAmbil,
-        rawDate: rawAmbil,
-        tanggalTerpasang,
-        rawTanggalTerpasang: rawPasang,
-        titikKoordinat,
-        petugas: petugasList,
-        lokasiTerpasang: lokasi,
-        branchId: tr.branchId,
-        branchName: tr.branchName,
-        keterangan,
-        item: {
-          namaAksesoris: tr.itemName,
-          jumlah: alloc?.quantity || tr.itemQuantity,
-          satuan: tr.unitName || "Buah",
-        },
-      };
-    })
-  );
-
-  // Group items by stockOutId (work order / surat jalan)
-  const groupedMap = new Map();
-  for (const row of enrichedRows) {
-    if (!groupedMap.has(row.stockOutId)) {
-      groupedMap.set(row.stockOutId, {
-        id: row.stockOutId,
-        referenceNo: row.referenceNo,
-        tanggalAmbil: row.tanggalAmbil,
-        rawDate: row.rawDate,
-        tanggalTerpasang: row.tanggalTerpasang,
-        lokasiTerpasang: row.lokasiTerpasang,
-        titikKoordinat: row.titikKoordinat,
-        petugas: row.petugas,
-        branchId: row.branchId,
-        branchName: row.branchName,
-        keterangan: row.keterangan,
-        items: [],
-      });
-    }
-    const grp = groupedMap.get(row.stockOutId);
-    grp.items.push(row.item);
-    if (row.tanggalTerpasang !== "-" && grp.tanggalTerpasang === "-") {
-      grp.tanggalTerpasang = row.tanggalTerpasang;
-      grp.titikKoordinat = row.titikKoordinat;
-    }
-  }
-
-  const dbGroups = Array.from(groupedMap.values());
-  
-  // Hanya gunakan data dari sistem (database)
-  const combined = [...dbGroups];
-
-  // Filter by search, branch, month, year
-  const filtered = combined.filter(g => {
-    if (search && String(search).trim()) {
-      const s = String(search).toLowerCase();
-      const match = g.lokasiTerpasang.toLowerCase().includes(s) ||
-                    g.keterangan.toLowerCase().includes(s) ||
-                    g.items.some(it => it.namaAksesoris.toLowerCase().includes(s)) ||
-                    g.petugas.some(p => p.toLowerCase().includes(s));
-      if (!match) return false;
-    }
-    if (month && month !== "all") {
-      const m = new Date(g.rawDate).getMonth() + 1;
-      if (m !== parseInt(month)) return false;
-    }
-    if (year && year !== "all") {
-      const y = new Date(g.rawDate).getFullYear();
-      if (y !== parseInt(year)) return false;
-    }
-    if (branchId && branchId !== "all") {
-      if (g.branchId && String(g.branchId) !== String(branchId) && g.branchName !== branchId) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  // Re-index numbers
-  const reindexed = filtered.map((item, idx) => ({ ...item, no: idx + 1 }));
-
-  res.json({ data: reindexed });
+  const term = String(search ?? "").trim().toLowerCase();
+  const data = rows.filter(r => !term ||
+    [r.location, r.stockOutNotes, r.itemName, r.technicianNames || r.capturedByName, r.referenceNo, r.branchName]
+      .some(text => text?.toLowerCase().includes(term))
+  ).map((r, i) => ({
+    no: i + 1,
+    id: r.id,
+    referenceNo: r.referenceNo,
+    tanggalAmbil: r.receivedAt ? reportDate.format(r.receivedAt) : "-",
+    tanggalTerpasang: reportDate.format(r.installedAt),
+    lokasiTerpasang: r.location || `Titik #${r.id}`,
+    titikKoordinat: r.validGps ? `${r.latitude}, ${r.longitude}` : "-",
+    petugas: (r.technicianNames || r.capturedByName || "-").split(",").map(name => name.trim()).filter(Boolean),
+    branchId: r.branchId,
+    branchName: r.branchName,
+    keterangan: [r.referenceNo, r.status === "PENDING" ? "Menunggu SPI" : "Terverifikasi SPI", r.stockOutNotes].filter(Boolean).join(" · "),
+    items: [{ namaAksesoris: r.itemName, jumlah: r.quantity, satuan: r.unitName || "unit" }],
+  }));
+  res.json({ data });
 });
 
 export default router;

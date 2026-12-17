@@ -1,25 +1,9 @@
 import { Building2, ChevronRight, Clock, History, QrCode } from "lucide-react";
 import { formatNumber, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { stockStatus, type BranchStockRow } from "@/lib/branch-stock";
 
-export interface MobileStockItem {
-  id: number;
-  branchId: number;
-  branchName: string;
-  itemId: number;
-  itemCode: string;
-  itemName: string;
-  categoryName: string | null;
-  unitName: string | null;
-  quantity: number;
-  minimumStock: number;
-  maximumStock?: number;
-  usage30d?: number;
-  usage7d?: number;
-  dailyBurnRate?: number;
-  runoutDays?: number | null;
-  updatedAt: string;
-}
+export type MobileStockItem = BranchStockRow;
 
 interface MaterialCardMobileProps {
   item: MobileStockItem;
@@ -35,9 +19,10 @@ export function MaterialCardMobile({
   onOpenQr,
 }: MaterialCardMobileProps) {
   const minStock = item.minimumStock ?? 5;
-  const isSafe = item.quantity > minStock;
-  const isLow = item.quantity > 0 && item.quantity <= minStock;
-  const isOut = item.quantity <= 0;
+  const status = stockStatus(item);
+  const isSafe = status === "safe";
+  const isLow = status === "low";
+  const isOut = status === "out";
 
   return (
     <div
@@ -75,11 +60,11 @@ export function MaterialCardMobile({
       <div className="p-3 rounded-xl bg-muted/60 flex items-center justify-between">
         <div>
           <span className="text-[10px] font-semibold text-muted-foreground/80 block">
-            Sisa Fisik di Cabang
+            Tersedia untuk dipasang
           </span>
           <div className="flex items-baseline gap-1 mt-0.5">
             <span className="font-mono text-2xl font-semibold tracking-tight text-foreground">
-              {formatNumber(item.quantity)}
+              {formatNumber(item.availableQuantity)}
             </span>
             <span className="text-xs font-medium text-muted-foreground">
               {item.unitName || "Pcs"}
@@ -113,6 +98,11 @@ export function MaterialCardMobile({
         </div>
       </div>
 
+      <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+        <span>Stok fisik <b className="text-foreground">{formatNumber(item.quantity)}</b></span>
+        <span>Cadangan retur <b className={item.reservedForReturn ? "text-amber-700 dark:text-amber-400" : "text-foreground"}>{formatNumber(item.reservedForReturn)}</b></span>
+      </div>
+
       {/* Progress & Runway Prediction Bar */}
       <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
         {/* Safety stock visual meter */}
@@ -126,7 +116,7 @@ export function MaterialCardMobile({
                 isOut && "bg-rose-500"
               )}
               style={{
-                width: `${Math.min(100, Math.max(8, (item.quantity / (minStock * 2 || 10)) * 100))}%`,
+                width: `${Math.min(100, (item.availableQuantity / (minStock * 2 || 1)) * 100)}%`,
               }}
             />
           </div>

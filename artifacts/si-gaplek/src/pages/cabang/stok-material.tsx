@@ -4,6 +4,8 @@ import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch } from "@/lib/api";
+import { stockStatus, stockLabel, stockMovement, type BranchStockRow } from "@/lib/branch-stock";
+import { exportToCSV } from "@/lib/export-utils";
 import { formatDate, formatNumber, cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -62,25 +64,6 @@ import { MaterialCardMobile } from "@/components/mobile/material-card-mobile";
 import { MaterialDetailDrawer } from "@/components/mobile/material-detail-drawer";
 
 /* ── Interfaces ── */
-interface BranchStockRow {
-  id: number;
-  branchId: number;
-  branchName: string;
-  itemId: number;
-  itemCode: string;
-  itemName: string;
-  categoryName: string | null;
-  unitName: string | null;
-  quantity: number;
-  minimumStock: number;
-  maximumStock?: number;
-  usage30d?: number;
-  usage7d?: number;
-  dailyBurnRate?: number;
-  runoutDays?: number | null;
-  updatedAt: string;
-}
-
 interface BranchLedgerRow {
   id: number;
   movementDate: string;
@@ -97,7 +80,7 @@ interface BranchLedgerRow {
 }
 
 interface LedgerResponse {
-  stockInfo: any;
+  stockInfo: BranchStockRow | null;
   summary: {
     currentBalance: number;
     totalIn: number;
@@ -310,7 +293,8 @@ export default function StokMaterialCabangPage() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
   // Detail Modal & Ledger state
-  const [detailItem, setDetailItem] = useState<BranchStockRow | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const setDetailItem = (item: BranchStockRow | null) => setDetailId(item?.id ?? null);
   const [activeModalTab, setActiveModalTab] = useState<"detail" | "ledger">("detail");
   const [editMinStockValue, setEditMinStockValue] = useState<number>(5);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -364,7 +348,10 @@ export default function StokMaterialCabangPage() {
       return apiFetch<{ data: BranchStockRow[] }>(url);
     },
     refetchInterval: 30_000,
+    refetchOnMount: "always",
   });
+  const allRows: BranchStockRow[] = useMemo(() => branchStocksData?.data ?? [], [branchStocksData]);
+  const detailItem = allRows.find(item => item.id === detailId) ?? null;
 
   const { data: branchesData } = useQuery<{ data: Branch[] } | Branch[]>({
     queryKey: ["branches-list"],
@@ -380,6 +367,7 @@ export default function StokMaterialCabangPage() {
   const {
     data: ledgerData,
     isLoading: loadingLedger,
+    isError: ledgerError,
     refetch: refetchLedger,
   } = useQuery<LedgerResponse>({
     queryKey: ["branch-stock-ledger", detailItem?.branchId, detailItem?.itemId],
@@ -394,6 +382,8 @@ export default function StokMaterialCabangPage() {
       return apiFetch<LedgerResponse>(`/api/branch-stocks/${detailItem.branchId}/${detailItem.itemId}/ledger`);
     },
     enabled: !!detailItem && (activeModalTab === "ledger" || mobileDrawerOpen),
+    refetchOnMount: "always",
+    refetchInterval: 30_000,
   });
 
   // Mutation: Update Batas Minimum Stok Dinamis
@@ -408,12 +398,9 @@ export default function StokMaterialCabangPage() {
     onSuccess: (data) => {
       toast({
         title: "Batas Minimum Diperbarui",
-        description: data.message || "Batas minimum safety stock berhasil disimpan.",
+        description: data.message || "Batas minimum stok berhasil disimpan.",
       });
       refetchStocks();
-      if (detailItem) {
-        setDetailItem((prev) => (prev ? { ...prev, minimumStock: editMinStockValue } : null));
-      }
     },
     onError: (err: any) => {
       toast({
@@ -432,25 +419,23 @@ export default function StokMaterialCabangPage() {
     return Array.isArray(categoriesData) ? categoriesData : categoriesData?.data || [];
   }, [categoriesData]);
 
-  const allRows: BranchStockRow[] = useMemo(() => {
-    if (Array.isArray(branchStocksData)) return branchStocksData;
-    return branchStocksData?.data || [];
-  }, [branchStocksData]);
+  const statusCounts = useMemo(() => {
+    const counts = { safe: 0, low: 0, out: 0 };
+    for (const row of allRows) counts[stockStatus(row)]++;
+    return counts;
+  }, [allRows]);
 
-  // Sync editMinStockValue saat detailItem berubah
   useEffect(() => {
-    if (detailItem) {
-      setEditMinStockValue(detailItem.minimumStock || 5);
-      setActiveModalTab("detail");
-    }
-  }, [detailItem]);
+    setEditMinStockValue(detailItem?.minimumStock ?? 5);
+  }, [detailId, detailItem?.minimumStock]);
+  useEffect(() => {
+    if (detailId === null) setActiveModalTab("detail");
+  }, [detailId]);
 
   // Filtered rows dengan status dinamis berbasis minimumStock masing-masing
   const filteredRows = useMemo(() => {
     return allRows
       .filter((row) => {
-        const minVal = row.minimumStock ?? 5;
-
         // Filter Cabang
         const matchBranch = selectedBranchId === "all" || row.branchId === Number(selectedBranchId);
 
@@ -460,10 +445,7 @@ export default function StokMaterialCabangPage() {
           (row.categoryName && row.categoryName.toLowerCase() === selectedCategory.toLowerCase());
 
         // Filter Status Dinamis
-        let matchStatus = true;
-        if (statusFilter === "safe") matchStatus = row.quantity > minVal;
-        else if (statusFilter === "low") matchStatus = row.quantity > 0 && row.quantity <= minVal;
-        else if (statusFilter === "out") matchStatus = row.quantity === 0;
+        const matchStatus = statusFilter === "all" || statusFilter === stockStatus(row);
 
         // Search
         const s = searchTerm.toLowerCase().trim();
@@ -481,7 +463,7 @@ export default function StokMaterialCabangPage() {
         if (sortField === "name") {
           comp = a.itemName.localeCompare(b.itemName);
         } else if (sortField === "stock") {
-          comp = a.quantity - b.quantity;
+          comp = a.availableQuantity - b.availableQuantity;
         } else if (sortField === "min") {
           comp = (a.minimumStock ?? 5) - (b.minimumStock ?? 5);
         } else {
@@ -493,13 +475,17 @@ export default function StokMaterialCabangPage() {
 
   // Overall Statistics dinamis
   const stats = useMemo(() => {
-    const totalUnits = filteredRows.reduce((acc, r) => acc + (r.quantity || 0), 0);
+    const totalUnits = filteredRows.reduce((acc, r) => acc + r.availableQuantity, 0);
+    const physical = filteredRows.reduce((acc, r) => acc + r.quantity, 0);
+    const reserved = filteredRows.reduce((acc, r) => acc + r.reservedForReturn, 0);
     const uniqueItems = new Set(filteredRows.map((r) => r.itemId)).size;
     const activeBranches = new Set(filteredRows.filter((r) => r.quantity > 0).map((r) => r.branchId)).size;
-    const lowStockCount = filteredRows.filter((r) => r.quantity <= (r.minimumStock ?? 5)).length;
+    const lowStockCount = filteredRows.filter(r => stockStatus(r) !== "safe").length;
 
     return {
       totalUnits,
+      physical,
+      reserved,
       uniqueItems,
       activeBranches,
       lowStockCount,
@@ -531,6 +517,8 @@ export default function StokMaterialCabangPage() {
       categoryName: r.categoryName,
       unitName: r.unitName,
       quantity: r.quantity,
+      reservedForReturn: r.reservedForReturn,
+      availableQuantity: r.availableQuantity,
       minimumStock: r.minimumStock ?? 5,
       updatedAt: r.updatedAt,
     }));
@@ -538,7 +526,7 @@ export default function StokMaterialCabangPage() {
     exportBeritaAcaraStokCabangPdf({
       branchName: activeBranchName,
       rows: pdfRows,
-      printedBy: user?.fullName || "Petugas Logistik Cabang",
+      printedBy: user?.fullName || "Admin Cabang",
     });
 
     toast({
@@ -549,7 +537,8 @@ export default function StokMaterialCabangPage() {
 
   // ── Export Single Item Ledger PDF ──
   const handleExportSingleLedgerPdf = () => {
-    if (!detailItem) return;
+    if (!ledgerData?.stockInfo || ledgerError) return;
+    const stock = ledgerData.stockInfo;
     const movements: BranchLedgerPdfRow[] = (ledgerData?.movements || []).map((m) => ({
       movementDate: m.movementDate,
       movementType: m.movementType,
@@ -563,20 +552,22 @@ export default function StokMaterialCabangPage() {
     }));
 
     exportKartuStokMaterialPdf({
-      branchName: detailItem.branchName,
-      itemCode: detailItem.itemCode,
-      itemName: detailItem.itemName,
-      categoryName: detailItem.categoryName,
-      unitName: detailItem.unitName,
-      currentStock: detailItem.quantity,
-      minimumStock: detailItem.minimumStock ?? 5,
+      branchName: stock.branchName,
+      itemCode: stock.itemCode,
+      itemName: stock.itemName,
+      categoryName: stock.categoryName,
+      unitName: stock.unitName,
+      currentStock: stock.quantity,
+      reservedForReturn: stock.reservedForReturn,
+      availableQuantity: stock.availableQuantity,
+      minimumStock: stock.minimumStock ?? 5,
       movements,
-      printedBy: user?.fullName || "Petugas Logistik Cabang",
+      printedBy: user?.fullName || "Admin Cabang",
     });
 
     toast({
       title: "Kartu Stok Diunduh",
-      description: `Kartu Kendali Stok untuk "${detailItem.itemName}" telah di-generate.`,
+      description: `Kartu stok ${stock.itemName} siap dicetak.`,
     });
   };
 
@@ -589,34 +580,29 @@ export default function StokMaterialCabangPage() {
       "Kode Material",
       "Nama Aksesoris",
       "Kategori",
-      "Sisa Stok Fisik",
+      "Stok Fisik",
+      "Cadangan Retur",
+      "Stok Tersedia",
       "Batas Minimum",
       "Satuan",
       "Status Ketersediaan",
       "Terakhir Diperbarui",
     ];
     const rows = filteredRows.map((r) => [
-      `"${r.branchName.replace(/"/g, '""')}"`,
-      `"${r.itemCode.replace(/"/g, '""')}"`,
-      `"${r.itemName.replace(/"/g, '""')}"`,
-      `"${(r.categoryName || "-").replace(/"/g, '""')}"`,
+      r.branchName,
+      r.itemCode,
+      r.itemName,
+      r.categoryName || "-",
       r.quantity,
+      r.reservedForReturn,
+      r.availableQuantity,
       r.minimumStock ?? 5,
-      `"${r.unitName || "pcs"}"`,
-      r.quantity > (r.minimumStock ?? 5) ? "Aman" : r.quantity > 0 ? "Menipis" : "Habis",
-      `"${r.updatedAt ? formatDate(r.updatedAt) : "-"}"`,
+      r.unitName || "pcs",
+      stockLabel[stockStatus(r)],
+      formatDate(r.updatedAt),
     ]);
 
-    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((row) => row.join(","))].join("\r\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const today = new Date().toISOString().split("T")[0];
-    link.setAttribute("href", url);
-    link.setAttribute("download", `sisa-stok-${activeBranchName.toLowerCase().replace(/\s+/g, "-")}-${today}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportToCSV(`sisa-stok-${activeBranchName.toLowerCase().replace(/\s+/g, "-")}`, headers, rows);
   };
 
   const hasActiveFilters =
@@ -686,12 +672,12 @@ export default function StokMaterialCabangPage() {
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-medium whitespace-nowrap transition-all bg-muted/50",
                   statusFilter === "safe"
-                    ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                    ? "bg-primary text-primary-foreground border-primary font-semibold"
                     : "bg-card text-muted-foreground border-border/70"
                 )}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Aman ({allRows.filter((r) => r.quantity > (r.minimumStock ?? 5)).length})
+                Aman ({statusCounts.safe})
               </button>
               <button
                 onClick={() => setStatusFilter("low")}
@@ -703,7 +689,7 @@ export default function StokMaterialCabangPage() {
                 )}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                Menipis ({allRows.filter((r) => r.quantity > 0 && r.quantity <= (r.minimumStock ?? 5)).length})
+                Menipis ({statusCounts.low})
               </button>
               <button
                 onClick={() => setStatusFilter("out")}
@@ -715,7 +701,7 @@ export default function StokMaterialCabangPage() {
                 )}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                Habis ({allRows.filter((r) => r.quantity === 0).length})
+                Habis ({statusCounts.out})
               </button>
             </div>
           </div>
@@ -781,14 +767,14 @@ export default function StokMaterialCabangPage() {
                 Inventaris & Pergudangan Cabang
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary">
-                Ledger & Safety Stock Aktif
+              Kartu stok
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground mt-1">
-              Sisa Stok Aksesoris Cabang
+              Stok Aksesoris Cabang
             </h1>
             <p className="text-xs md:text-sm text-muted-foreground mt-1">
-              Monitoring kuantitas fisik material, batas minimum dinamis, dan riwayat mutasi di seluruh cabang operasional
+              Stok tersedia adalah stok fisik dikurangi barang yang dicadangkan untuk retur.
             </p>
           </div>
 
@@ -855,10 +841,10 @@ export default function StokMaterialCabangPage() {
         {/* ── Premium SaaS KPI Metric Cards ── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <SaaSKpiCard
-            label="Total Sisa Stok Fisik"
+            label="Stok tersedia"
             value={stats.totalUnits}
             unit="unit"
-            description="Akumulasi fisik siap pakai di cabang"
+            description={`Fisik ${formatNumber(stats.physical)} · Cadangan retur ${formatNumber(stats.reserved)}`}
             icon={Boxes}
             badge={{ text: "Siap Pasang", variant: "neutral" }}
             delay={0.05}
@@ -882,15 +868,15 @@ export default function StokMaterialCabangPage() {
             delay={0.15}
           />
           <SaaSKpiCard
-            label="Di Bawah Safety Stock"
+            label="Stok menipis atau habis"
             value={stats.lowStockCount}
             unit="item"
-            description="Mendekati atau di bawah batas minimum"
+            description="Stok tersedia mencapai batas minimum atau kurang"
             icon={ShieldAlert}
             badge={
               stats.lowStockCount > 0
-                ? { text: `${stats.lowStockCount} Perlu Re-Order`, variant: "warning" }
-                : { text: "Stok Optimal", variant: "success" }
+                ? { text: "Periksa stok", variant: "warning" }
+                : { text: "Stok aman", variant: "success" }
             }
             delay={0.2}
           />
@@ -1005,11 +991,11 @@ export default function StokMaterialCabangPage() {
                 className={cn(
                   "px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors",
                   statusFilter === "safe"
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold"
+                    ? "bg-primary/10 text-primary font-semibold"
                     : "hover:bg-muted text-muted-foreground"
                 )}
               >
-                Aman ({allRows.filter((r) => r.quantity > (r.minimumStock ?? 5)).length})
+                Aman ({statusCounts.safe})
               </button>
               <button
                 onClick={() => setStatusFilter("low")}
@@ -1020,7 +1006,7 @@ export default function StokMaterialCabangPage() {
                     : "hover:bg-muted text-muted-foreground"
                 )}
               >
-                Menipis ({allRows.filter((r) => r.quantity > 0 && r.quantity <= (r.minimumStock ?? 5)).length})
+                Menipis ({statusCounts.low})
               </button>
               <button
                 onClick={() => setStatusFilter("out")}
@@ -1031,7 +1017,7 @@ export default function StokMaterialCabangPage() {
                     : "hover:bg-muted text-muted-foreground"
                 )}
               >
-                Habis ({allRows.filter((r) => r.quantity === 0).length})
+                Habis ({statusCounts.out})
               </button>
             </div>
 
@@ -1103,7 +1089,7 @@ export default function StokMaterialCabangPage() {
                     }}
                   >
                     <div className="flex items-center justify-end gap-1.5">
-                      <span>Sisa Fisik</span>
+                      <span>Tersedia</span>
                       <ArrowUpDown className="w-3 h-3 text-muted-foreground/60" />
                     </div>
                   </TableHead>
@@ -1175,9 +1161,10 @@ export default function StokMaterialCabangPage() {
                 ) : (
                   filteredRows.map((row, index) => {
                     const minStockVal = row.minimumStock ?? 5;
-                    const isSafe = row.quantity > minStockVal;
-                    const isLow = row.quantity > 0 && row.quantity <= minStockVal;
-                    const isOut = row.quantity === 0;
+                    const status = stockStatus(row);
+                    const isSafe = status === "safe";
+                    const isLow = status === "low";
+                    const isOut = status === "out";
 
                     return (
                       <TableRow
@@ -1221,11 +1208,13 @@ export default function StokMaterialCabangPage() {
                           )}
                         </TableCell>
 
-                        {/* Kuantitas Stok Fisik */}
                         <TableCell className="text-right">
                           <div className="inline-flex flex-col items-end">
                             <span className="font-mono font-bold text-base text-foreground">
-                              {formatNumber(row.quantity)}
+                              {formatNumber(row.availableQuantity)}
+                            </span>
+                            <span className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+                              Fisik {formatNumber(row.quantity)} · Retur {formatNumber(row.reservedForReturn)}
                             </span>
                             {/* Visual mini bar dinamis berbasis safety stock */}
                             <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden mt-1">
@@ -1237,7 +1226,7 @@ export default function StokMaterialCabangPage() {
                                   isOut && "bg-rose-500"
                                 )}
                                 style={{
-                                  width: `${Math.min(100, Math.max(8, (row.quantity / (minStockVal * 2 || 10)) * 100))}%`,
+                                  width: `${Math.min(100, (row.availableQuantity / (minStockVal * 2 || 1)) * 100)}%`,
                                 }}
                               />
                             </div>
@@ -1330,7 +1319,7 @@ export default function StokMaterialCabangPage() {
 
             <div className="flex items-center gap-4">
               <span>
-                Total Sisa Fisik:{" "}
+                Fisik {formatNumber(stats.physical)} · Cadangan retur {formatNumber(stats.reserved)} · Tersedia:{" "}
                 <strong className="font-mono text-base font-bold text-foreground">
                   {formatNumber(stats.totalUnits)}
                 </strong>{" "}
@@ -1354,9 +1343,9 @@ export default function StokMaterialCabangPage() {
                 </div>
                 {detailItem && (
                   <div>
-                    {detailItem.quantity > (detailItem.minimumStock ?? 5) ? (
+                    {stockStatus(detailItem) === "safe" ? (
                       <StockStatusBadge status="safe" size="sm" />
-                    ) : detailItem.quantity > 0 ? (
+                    ) : stockStatus(detailItem) === "low" ? (
                       <StockStatusBadge status="low" size="sm" />
                     ) : (
                       <StockStatusBadge status="out" size="sm" />
@@ -1384,7 +1373,7 @@ export default function StokMaterialCabangPage() {
                 )}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                Informasi & Safety Stock
+                Stok & batas minimum
               </button>
               <button
                 onClick={() => setActiveModalTab("ledger")}
@@ -1396,7 +1385,7 @@ export default function StokMaterialCabangPage() {
                 )}
               >
                 <History className="w-3.5 h-3.5" />
-                Kartu Riwayat Mutasi (Ledger)
+                Riwayat stok fisik
                 {ledgerData?.summary?.movementCount ? (
                   <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-background/20 font-mono">
                     {ledgerData.summary.movementCount}
@@ -1423,13 +1412,21 @@ export default function StokMaterialCabangPage() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground block text-[11px]">Sisa Stok Fisik</span>
+                    <span className="text-muted-foreground block text-[11px]">Stok fisik</span>
                     <span className="font-mono font-bold text-lg text-foreground mt-0.5 block">
                       {formatNumber(detailItem.quantity)}{" "}
                       <span className="text-xs font-normal text-muted-foreground">
                         {detailItem.unitName || "pcs"}
                       </span>
                     </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">Cadangan retur</span>
+                    <strong className="text-lg tabular-nums">{formatNumber(detailItem.reservedForReturn)} {detailItem.unitName}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block text-[11px]">Tersedia untuk dipasang</span>
+                    <strong className="text-lg tabular-nums text-primary">{formatNumber(detailItem.availableQuantity)} {detailItem.unitName}</strong>
                   </div>
                   <div>
                     <span className="text-muted-foreground block text-[11px]">Batas Minimum Saat Ini</span>
@@ -1501,7 +1498,7 @@ export default function StokMaterialCabangPage() {
                     <div className="flex items-center gap-2">
                       <SlidersHorizontal className="w-4 h-4 text-sky-600" />
                       <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
-                        Konfigurasi Ambang Batas Minimum (Safety Stock)
+                        Batas minimum stok tersedia
                       </h4>
                     </div>
                     <span className="text-[11px] text-muted-foreground">
@@ -1510,7 +1507,7 @@ export default function StokMaterialCabangPage() {
                   </div>
 
                   <p className="text-xs text-muted-foreground">
-                    Sistem akan otomatis memberikan peringatan "Menipis" atau mengirim alert ketika saldo fisik di cabang ini berada di bawah batas angka ini.
+                    Stok ditandai menipis jika jumlah yang tersedia sama dengan atau kurang dari batas minimum.
                   </p>
 
                   <div className="flex items-center gap-3 pt-1">
@@ -1562,6 +1559,7 @@ export default function StokMaterialCabangPage() {
             {/* TAB 2: KARTU RIWAYAT MUTASI (LEDGER) */}
             {activeModalTab === "ledger" && detailItem && (
               <div className="space-y-4 py-2">
+                {ledgerError && <p role="alert" className="text-sm text-destructive">Kartu stok gagal dimuat. <button className="underline" onClick={() => refetchLedger()}>Coba lagi</button></p>}
                 {/* Ringkasan Pergerakan Item */}
                 <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-muted/60 text-xs">
                   <div className="flex items-center gap-2.5">
@@ -1590,15 +1588,20 @@ export default function StokMaterialCabangPage() {
 
                   <div className="flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] text-muted-foreground block">Saldo Berjalan Saat Ini</span>
+                      <span className="text-[10px] text-muted-foreground block">Saldo fisik saat ini</span>
                       <span className="font-mono font-bold text-base text-primary">
-                        {formatNumber(detailItem.quantity)} {detailItem.unitName}
+                        {formatNumber(ledgerData?.stockInfo?.quantity ?? detailItem.quantity)} {detailItem.unitName}
                       </span>
+                      <p className="text-[11px] text-muted-foreground">
+                        Cadangan retur {formatNumber(ledgerData?.stockInfo?.reservedForReturn ?? detailItem.reservedForReturn)}
+                        {" · "}Tersedia {formatNumber(ledgerData?.stockInfo?.availableQuantity ?? detailItem.availableQuantity)}
+                      </p>
                     </div>
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={handleExportSingleLedgerPdf}
+                      disabled={!ledgerData?.stockInfo || ledgerError}
                       className="h-8 text-xs gap-1.5 border-border hover:bg-muted"
                     >
                       <Printer className="w-3.5 h-3.5 text-muted-foreground" />
@@ -1645,7 +1648,7 @@ export default function StokMaterialCabangPage() {
                       ) : (
                         (ledgerData?.movements || []).map((m, idx) => {
                           const isMasuk = m.direction === "in";
-                          const isRollback = m.movementType === "REJECTION_ROLLBACK";
+                          const isRollback = ["REJECTION_ROLLBACK", "EVIDENCE_CANCEL"].includes(m.movementType);
                           return (
                             <TableRow key={m.id || idx} className="text-xs hover:bg-muted/30">
                               <TableCell className="text-center font-mono text-[11px] text-muted-foreground">
@@ -1657,7 +1660,7 @@ export default function StokMaterialCabangPage() {
                               <TableCell>
                                 {isRollback ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
-                                    <RotateCcw className="w-3 h-3" /> Rollback Ditolak SPI
+                                    <RotateCcw className="w-3 h-3" /> {stockMovement(m.movementType)}
                                   </span>
                                 ) : m.movementType === "RECEIPT" ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
@@ -1726,6 +1729,7 @@ export default function StokMaterialCabangPage() {
 
               <Button
                 variant="default"
+                disabled={!detailItem?.availableQuantity}
                 onClick={() => {
                   setDetailItem(null);
                   navigate("/cabang/pemasangan");
@@ -1741,7 +1745,10 @@ export default function StokMaterialCabangPage() {
 
         {/* Mobile iOS-style Bottom Sheet Drawer (Kartu Stok & Timeline Mutasi ala Referensi) */}
         <MaterialDetailDrawer
+          key={detailId ?? "closed"}
           item={detailItem}
+          initialTab={activeModalTab}
+          ledgerError={ledgerError}
           open={mobileDrawerOpen}
           onClose={() => {
             setMobileDrawerOpen(false);
@@ -1753,7 +1760,7 @@ export default function StokMaterialCabangPage() {
             updateThresholdMutation.mutate({ id, minimumStock: minStock });
           }}
           isUpdatingThreshold={updateThresholdMutation.isPending}
-          onOpenQr={(item) => handleOpenSingleQrLabel(item as any)}
+          onOpenQr={handleOpenSingleQrLabel}
           onNavigatePemasangan={() => navigate("/cabang/pemasangan")}
           onNavigateRetur={() => navigate("/transaksi/retur")}
         />

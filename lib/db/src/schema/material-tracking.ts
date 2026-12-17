@@ -20,7 +20,7 @@ export const materialTrackingTable = pgTable("material_tracking", {
     transactionItemId: integer("transaction_item_id").notNull().references(() => stockOutItemsTable.id),
     branchId: integer("branch_id").notNull().references(() => branchesTable.id),
     status: text("status").notNull().default("BARANG_KELUAR"),
-    // SLA (Section 18): starts from released_at on the transaction header
+    // Installation deadline starts when this unit is received at the branch.
     slaStartAt: timestamp("sla_start_at", { withTimezone: true }),
     slaDeadlineAt: timestamp("sla_deadline_at", { withTimezone: true }),
     // Receipt

@@ -17,7 +17,7 @@ import {
   FileText
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { exportLaporanAuditSpiExcel, SpiAuditReportRow } from "@/lib/export-spi-excel";
+import { auditValues, exportLaporanAuditSpiExcel, type SpiAuditReportRow } from "@/lib/export-spi-excel";
 import { exportLaporanAuditSpiPdf } from "@/lib/export-spi-pdf";
 
 const MONTHS = [
@@ -36,18 +36,21 @@ const MONTHS = [
   { value: "12", label: "Desember" },
 ];
 
+const currentYear = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Makassar", year: "numeric" }).format());
 const YEARS = [
   { value: "all", label: "Semua Tahun" },
-  { value: "2026", label: "2026" },
-  { value: "2025", label: "2025" },
-  { value: "2024", label: "2024" },
+  ...Array.from({ length: Math.max(3, currentYear - 2023) }, (_, i) => {
+    const year = String(currentYear - i);
+    return { value: year, label: year };
+  }),
 ];
 
 const ANOMALY_STATUSES = [
   { value: "all", label: "Semua Anomali" },
-  { value: "ZONA_VALID", label: "Zona Valid (Aman)" },
+  { value: "ZONA_VALID", label: "Tanpa anomali" },
+  { value: "GPS_INVALID", label: "GPS tidak valid" },
   { value: "LINTAS_WILAYAH", label: "Lintas Wilayah" },
-  { value: "DEVIASI_TINGGI", label: "Deviasi Tinggi (>50m)" },
+  { value: "DEVIASI_TINGGI", label: "Melewati batas deviasi" },
   { value: "ANOMALI", label: "Hanya Yang Anomali" },
 ];
 
@@ -55,7 +58,8 @@ const AUDIT_STATUSES = [
   { value: "all", label: "Semua Status Audit" },
   { value: "TERVERIFIKASI", label: "Disetujui (Terverifikasi)" },
   { value: "DITOLAK", label: "Ditolak SPI" },
-  { value: "PENDING", label: "Belum Diaudit (Pending)" },
+  { value: "PENDING", label: "Menunggu SPI" },
+  { value: "DIBATALKAN", label: "Dibatalkan cabang" },
 ];
 
 export default function LaporanAuditSpiPage() {
@@ -83,7 +87,7 @@ export default function LaporanAuditSpiPage() {
   }, [branchesResponse]);
 
   // Fetch audit report data
-  const { data: reportResponse, isLoading } = useQuery({
+  const { data: reportResponse, isLoading, isError } = useQuery({
     queryKey: ["reports/audit", branchFilter, monthFilter, yearFilter, searchTerm, anomalyFilter, auditStatusFilter],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -197,7 +201,7 @@ export default function LaporanAuditSpiPage() {
           <Button
             onClick={handleExportExcel}
             disabled={isLoading || reportData.length === 0}
-            className="gap-2 shadow-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+            className="gap-2 shadow-xs"
           >
             <FileSpreadsheet className="w-4 h-4" />
             Export Excel
@@ -212,7 +216,7 @@ export default function LaporanAuditSpiPage() {
           <div className="relative lg:col-span-2">
             <Search className="w-4 h-4 absolute left-2.5 top-2 text-muted-foreground" />
             <Input
-              placeholder="Cari SPK atau Nama Aksesoris..."
+              placeholder="Cari surat jalan atau aksesoris..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-8 bg-background h-8 text-xs font-normal"
@@ -317,7 +321,7 @@ export default function LaporanAuditSpiPage() {
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="text-xs bg-background">
-              {reportData.length} Hasil Audit
+              {reportData.length} bukti
             </Badge>
           </div>
         </div>
@@ -327,7 +331,7 @@ export default function LaporanAuditSpiPage() {
             <TableHeader>
               <TableRow className="bg-slate-100 dark:bg-slate-900 border-b border-border text-foreground">
                 <TableHead className="w-12 text-center font-semibold text-[11px] uppercase border-r border-border/50">NO</TableHead>
-                <TableHead className="w-32 font-semibold text-[11px] uppercase border-r border-border/50">NO. SPK</TableHead>
+                <TableHead className="w-32 font-semibold text-[11px] uppercase border-r border-border/50">NO. SURAT JALAN</TableHead>
                 <TableHead className="w-32 font-semibold text-[11px] uppercase border-r border-border/50">CABANG ASAL</TableHead>
                 <TableHead className="w-32 font-semibold text-[11px] uppercase border-r border-border/50">KEC. FISIK (GPS)</TableHead>
                 <TableHead className="min-w-[180px] font-semibold text-[11px] uppercase border-r border-border/50">NAMA AKSESORIS</TableHead>
@@ -347,6 +351,12 @@ export default function LaporanAuditSpiPage() {
                     <TableCell colSpan={12}><Skeleton className="h-8 w-full" /></TableCell>
                   </TableRow>
                 ))
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={12} role="alert" className="py-12 text-center text-xs text-destructive">
+                    Laporan audit gagal dimuat. Coba muat ulang halaman.
+                  </TableCell>
+                </TableRow>
               ) : reportData.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={12} className="py-12 text-center text-xs text-muted-foreground">
@@ -355,31 +365,22 @@ export default function LaporanAuditSpiPage() {
                 </TableRow>
               ) : (
                 reportData.map((row, idx) => {
-                  let anomalyStatus = "ZONA VALID";
-                  let anomalyColor = "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30";
-                  if (row.isCrossDistrict) {
-                    anomalyStatus = "LINTAS WILAYAH";
-                    anomalyColor = "text-red-600 bg-red-50 dark:bg-red-950/30";
-                  } else if (row.locationDeviationMeters && parseFloat(String(row.locationDeviationMeters)) > 50) {
-                    anomalyStatus = "DEVIASI TINGGI";
-                    anomalyColor = "text-orange-600 bg-orange-50 dark:bg-orange-950/30";
-                  }
-
-                  let kepStatus = row.verificationStatus || row.evidenceStatus || "PENDING";
+                  const { anomaly: anomalyStatus, status: kepStatus, date: tglAudit, district, deviation } = auditValues(row);
+                  const anomalyColor = !row.validGps || row.isCrossDistrict ? "text-red-600 bg-red-50 dark:bg-red-950/30"
+                    : anomalyStatus === "DEVIASI TINGGI" ? "text-orange-600 bg-orange-50 dark:bg-orange-950/30"
+                    : "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30";
                   let kepColor = "bg-slate-100 text-slate-600";
                   if (kepStatus === "TERVERIFIKASI") kepColor = "bg-emerald-100 text-emerald-700 font-medium";
                   if (kepStatus === "DITOLAK") kepColor = "bg-red-100 text-red-700 font-medium";
-
-                  const tglAudit = row.verifiedAt ? new Date(row.verifiedAt).toLocaleDateString("id-ID") : "-";
 
                   return (
                     <TableRow key={row.evidenceId} className="text-[11px] hover:bg-muted/30 transition-colors border-b border-border/40">
                       <TableCell className="text-center font-mono border-r border-border/40 py-2.5">{idx + 1}</TableCell>
                       <TableCell className="font-mono text-muted-foreground border-r border-border/40 py-2.5">{row.referenceNo}</TableCell>
                       <TableCell className="font-medium border-r border-border/40 py-2.5">{row.branchName}</TableCell>
-                      <TableCell className="border-r border-border/40 py-2.5">{row.detectedDistrict || "-"}</TableCell>
+                      <TableCell className="border-r border-border/40 py-2.5">{district}</TableCell>
                       <TableCell className="font-medium border-r border-border/40 py-2.5">{row.itemName}</TableCell>
-                      <TableCell className="text-center font-mono border-r border-border/40 py-2.5">{row.quantity}</TableCell>
+                      <TableCell className="text-center font-mono border-r border-border/40 py-2.5">{row.quantity ?? "-"}</TableCell>
                       
                       <TableCell className="text-center border-r border-border/40 py-2.5">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${anomalyColor}`}>
@@ -388,7 +389,7 @@ export default function LaporanAuditSpiPage() {
                       </TableCell>
 
                       <TableCell className="text-center font-mono border-r border-border/40 py-2.5">
-                        {row.locationDeviationMeters ? `${parseFloat(String(row.locationDeviationMeters)).toFixed(1)}m` : "-"}
+                        {deviation === "-" ? "-" : `${deviation} m`}
                       </TableCell>
 
                       <TableCell className="text-center border-r border-border/40 py-2.5">

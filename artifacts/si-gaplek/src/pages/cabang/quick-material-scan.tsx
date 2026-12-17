@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import { cn, formatNumber } from "@/lib/utils";
+import { stockMovement, stockStatus, type StockBalance } from "@/lib/branch-stock";
 
 interface QuickScanData {
   item: {
@@ -30,12 +31,10 @@ interface QuickScanData {
     categoryName?: string;
     unitName?: string;
   };
-  stock: {
+  stock: StockBalance & {
     id: number;
     branchId: number;
     branchName: string;
-    quantity: number;
-    minimumStock: number;
     maximumStock: number;
     updatedAt: string;
   } | null;
@@ -70,10 +69,11 @@ export default function QuickMaterialScanPage() {
   const branchId = searchParams.get("branch") || "";
 
   const [currentCode, setCurrentCode] = useState(initialCode);
+  const [currentBranch, setCurrentBranch] = useState(branchId);
   const [scannerActive, setScannerActive] = useState(!initialCode);
   const [inputCode, setInputCode] = useState(initialCode);
 
-  const fetchData = async (targetCode?: string) => {
+  const fetchData = async (targetCode?: string, targetBranch = currentBranch) => {
     const activeCode = targetCode || currentCode;
     if (!activeCode) {
       setScannerActive(true);
@@ -84,10 +84,10 @@ export default function QuickMaterialScanPage() {
     try {
       setLoading(true);
       setError(null);
-      const url = `/api/branch-stocks/quick-scan?code=${encodeURIComponent(activeCode)}${
-        branchId ? `&branchId=${branchId}` : ""
-      }`;
-      const res = await fetch(url);
+      setData(null);
+      const params = new URLSearchParams({ code: activeCode });
+      if (targetBranch) params.set("branchId", targetBranch);
+      const res = await fetch(`/api/branch-stocks/quick-scan?${params}`);
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.error || "Material tidak ditemukan dalam database cabang.");
@@ -95,6 +95,7 @@ export default function QuickMaterialScanPage() {
       const json = await res.json();
       setData(json);
       setCurrentCode(activeCode);
+      setCurrentBranch(targetBranch);
       setScannerActive(false);
     } catch (err: any) {
       setError(err.message || "Gagal memuat informasi material");
@@ -106,7 +107,7 @@ export default function QuickMaterialScanPage() {
 
   useEffect(() => {
     if (initialCode) {
-      fetchData(initialCode);
+      fetchData(initialCode, branchId);
     } else {
       setLoading(false);
       setScannerActive(true);
@@ -116,9 +117,10 @@ export default function QuickMaterialScanPage() {
   const stock = data?.stock;
   const item = data?.item;
   const analytics = data?.analytics;
-  const isLow = stock ? stock.quantity > 0 && stock.quantity <= stock.minimumStock : false;
-  const isOut = stock ? stock.quantity <= 0 : false;
-  const isSafe = stock ? stock.quantity > stock.minimumStock : false;
+  const status = stock && stockStatus(stock);
+  const isLow = status === "low";
+  const isOut = status === "out";
+  const isSafe = status === "safe";
 
   return (
     <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col justify-between p-4 sm:p-5 font-sans">
@@ -135,7 +137,7 @@ export default function QuickMaterialScanPage() {
             </button>
             <div>
               <h1 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight leading-tight">
-                Cek Sisa Fisik Aksesoris
+                Cek Stok Aksesoris
               </h1>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 Monitoring Stok Gudang Cabang
@@ -189,8 +191,10 @@ export default function QuickMaterialScanPage() {
                   open={scannerActive}
                   onClose={() => {}}
                   onDetected={(scanned) => {
-                    setInputCode(scanned);
-                    fetchData(scanned);
+                    const label = URL.canParse(scanned) ? new URL(scanned) : null;
+                    const code = label?.searchParams.get("code") || scanned.trim();
+                    setInputCode(code);
+                    return fetchData(code, label?.searchParams.get("branch") ?? currentBranch);
                   }}
                   embedded={true}
                 />
@@ -242,7 +246,7 @@ export default function QuickMaterialScanPage() {
         )}
 
         {/* ── Content State: Scanned Material Results ── */}
-        {!loading && data && item && (
+        {!loading && !scannerActive && data && item && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -256,7 +260,7 @@ export default function QuickMaterialScanPage() {
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 font-semibold">
                   <MapPin className="w-3.5 h-3.5 text-blue-600" />
-                  {stock?.branchName || "Cabang Praya"}
+                  {stock?.branchName || "Stok belum tercatat"}
                 </span>
               </div>
 
@@ -273,11 +277,11 @@ export default function QuickMaterialScanPage() {
               <div className="p-4.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                    Sisa Fisik di Rak Cabang
+                    Tersedia untuk dipasang
                   </span>
                   <div className="flex items-baseline gap-1.5">
                     <span className="font-mono text-3xl sm:text-4xl font-semibold text-slate-900 dark:text-white">
-                      {formatNumber(stock?.quantity ?? 0)}
+                      {stock ? formatNumber(stock.availableQuantity) : "—"}
                     </span>
                     <span className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
                       {item.unitName || "Pcs"}
@@ -307,11 +311,14 @@ export default function QuickMaterialScanPage() {
                 </div>
               </div>
 
-              {/* Safety stock threshold info */}
+              {stock && <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span>Stok fisik <b className="text-foreground">{formatNumber(stock.quantity)}</b></span>
+                <span>Cadangan retur <b className="text-foreground">{formatNumber(stock.reservedForReturn)}</b></span>
+              </div>}
               <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1 pt-1 border-t border-border">
-                <span>Batas Minimum (Safety Stock):</span>
+                <span>Batas minimum:</span>
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                  {stock?.minimumStock ?? 5} {item.unitName || "Pcs"}
+                  {stock?.minimumStock ?? "—"} {item.unitName || "Pcs"}
                 </span>
               </div>
             </div>
@@ -385,13 +392,7 @@ export default function QuickMaterialScanPage() {
                     >
                       <div>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
-                          {m.movementType === "INSTALLATION"
-                            ? "Pemasangan Lapangan"
-                            : m.movementType === "RECEIPT"
-                            ? "Penerimaan Surat Jalan"
-                            : m.movementType === "REJECTION_ROLLBACK"
-                            ? "Rollback SPI"
-                            : m.movementType}
+                          {stockMovement(m.movementType)}
                         </span>
                         {m.referenceNo && (
                           <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-mono">

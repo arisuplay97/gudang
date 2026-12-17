@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/lib/auth-context";
+import { evidenceLocation } from "@/lib/evidence-location";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,86 @@ interface AllocationItem {
   itemCode: string;
   referenceNo: string;
   branchName?: string;
+  pendingEvidenceUuid?: string | null;
+  verifiedEvidenceUuid?: string | null;
+  evidenceCancelled: boolean;
+  installedQty: number | null;
+  returnedQty: number;
+  locationNote: string | null;
+  rejectionReason: string | null;
+}
+
+type CaptureGps = { lat: number; lon: number; accuracy: number };
+
+function ResubmissionNote({ point }: { point: AllocationItem }) {
+  if (point.evidenceCancelled) {
+    return <p className="text-xs text-muted-foreground">Bukti dibatalkan. Lengkapi jumlah dan foto untuk mengirim ulang.</p>;
+  }
+  return point.status === "REJECTED" ? (
+    <p className="p-2 rounded-lg bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300">
+      Ditolak SPI: {point.rejectionReason || "Ambil ulang foto dengan lokasi GPS yang jelas."}
+    </p>
+  ) : null;
+}
+
+function PointHistory({ point, onCancel, cancelling }: {
+  point: AllocationItem; onCancel: (point: AllocationItem) => void; cancelling: boolean;
+}) {
+  const [show, setShow] = useState(false);
+  const verified = point.status === "VERIFIED";
+  const uuid = verified ? point.verifiedEvidenceUuid : point.pendingEvidenceUuid;
+  const installed = point.installedQty ?? point.quantity;
+  const difference = point.quantity - installed - point.returnedQty;
+  const photos = useQuery({
+    queryKey: ["branch-evidence-photos", uuid],
+    queryFn: ({ signal }) => apiFetch<{ before: string | null; after: string | null }>(
+      `/api/branch/evidence/${encodeURIComponent(uuid!)}/photos`, { signal }),
+    enabled: show && !!uuid,
+    gcTime: 0,
+    retry: false,
+  });
+  return (
+    <Card className="p-4 gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0">
+          <p className="text-xs text-muted-foreground">{point.referenceNo} · Titik #{point.allocationId}</p>
+          <h3 className="text-sm font-semibold break-words">{point.itemName}</h3>
+          {point.locationNote && <p className="text-xs break-words">{point.locationNote}</p>}
+          <p className="text-xs">{installed} dari {point.quantity} unit terpasang
+            {difference > 0 && ` · ${difference} unit ${verified ? "wajib diretur" : "disisihkan untuk retur"}`}
+            {point.returnedQty > 0 && ` · ${point.returnedQty} unit sudah diretur`}
+          </p>
+        </div>
+        <Badge variant="secondary" className={verified ? "text-emerald-700 dark:text-emerald-400" : "text-amber-700 dark:text-amber-400"}>
+          {verified ? "Terverifikasi SPI" : "Menunggu SPI"}
+        </Badge>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {uuid && <Button size="sm" variant="outline" onClick={() => setShow(!show)} aria-expanded={show}>
+          <Camera className="size-4" />{show ? "Tutup foto" : "Lihat foto"}
+        </Button>}
+        {!verified && point.pendingEvidenceUuid && (
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => onCancel(point)} disabled={cancelling}>
+            Batalkan &amp; Kirim Ulang
+          </Button>
+        )}
+      </div>
+      {show && (photos.isError ? (
+        <Button variant="outline" size="sm" onClick={() => photos.refetch()}>Gagal memuat foto. Coba lagi</Button>
+      ) : !photos.data ? <Skeleton className="h-28" /> : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["before", "after"] as const).map(key => {
+            const label = key === "before" ? "Sebelum" : "Sesudah";
+            const url = photos.data[key];
+            return <figure key={key} className="text-xs">
+              <figcaption className="mb-1 font-medium">{label}</figcaption>
+              {url ? <img className="rounded-lg w-full max-h-96 object-contain" src={url} alt={`${label} pemasangan titik ${point.allocationId}`} /> : "Foto tidak tersedia"}
+            </figure>;
+          })}
+        </div>
+      ))}
+    </Card>
+  );
 }
 
 // ─── Local Storage Draft Persistence ───
@@ -77,24 +158,28 @@ interface EvidenceDraft {
   referenceNo: string;
   photoBeforeBase64?: string;
   photoAfterBase64?: string;
+  captureTime?: string;
+  gps?: CaptureGps;
+  locationNote?: string;
+  installedQty?: string;
   photoStage: "BEFORE" | "AFTER" | "REVIEW";
   selectedTechIds?: number[];
   customTechNames?: string;
   savedAt: string;
 }
 
-const getEvidenceDraft = (allocId: number): EvidenceDraft | null => {
+const readDraft = (key: string): EvidenceDraft | null => {
   try {
-    const raw = localStorage.getItem(`${DRAFT_PREFIX}${allocId}`);
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 };
 
-const saveEvidenceDraft = (allocId: number, data: Partial<EvidenceDraft>): boolean => {
+const writeDraft = (key: string, allocId: number, data: Partial<EvidenceDraft>): boolean => {
   try {
-    const existing = getEvidenceDraft(allocId) || {
+    const existing = readDraft(key) || {
       allocationId: allocId,
       itemName: "",
       referenceNo: "",
@@ -107,7 +192,7 @@ const saveEvidenceDraft = (allocId: number, data: Partial<EvidenceDraft>): boole
       allocationId: allocId,
       savedAt: new Date().toISOString(),
     };
-    localStorage.setItem(`${DRAFT_PREFIX}${allocId}`, JSON.stringify(updated));
+    localStorage.setItem(key, JSON.stringify(updated));
     return true;
   } catch (err) {
     console.warn("Storage quota exceeded or error saving draft", err);
@@ -133,14 +218,14 @@ const cameraErrorMessage = (err: unknown): string => {
   return (err as { message?: string } | null)?.message || "Gagal mengaktifkan kamera.";
 };
 
-const removeEvidenceDraft = (allocId: number) => {
-  try {
-    localStorage.removeItem(`${DRAFT_PREFIX}${allocId}`);
-  } catch {}
-};
-
 export default function CabangPemasanganPage() {
   const { user } = useAuth();
+  const draftKey = (id: number) => `${DRAFT_PREFIX}${user?.id}:${user?.role}:${user?.branchId}:${id}`;
+  const getEvidenceDraft = (id: number) => user ? readDraft(draftKey(id)) : null;
+  const saveEvidenceDraft = (id: number, data: Partial<EvidenceDraft>) => !!user && writeDraft(draftKey(id), id, data);
+  const removeEvidenceDraft = (id: number) => {
+    try { localStorage.removeItem(draftKey(id)); } catch {}
+  };
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
@@ -164,7 +249,10 @@ export default function CabangPemasanganPage() {
   const [capturedPhotoAfter, setCapturedPhotoAfter] = useState<string>("");
   const [cameraStreaming, setCameraStreaming] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [currentGps, setCurrentGps] = useState<{ lat: number; lon: number; accuracy: number } | null>(null);
+  const [currentGps, setCurrentGps] = useState<CaptureGps | null>(null);
+  const [capturedGps, setCapturedGps] = useState<CaptureGps | null>(null);
+  const [locationNote, setLocationNote] = useState("");
+  const displayedGps = photoStage === "REVIEW" ? capturedGps : currentGps;
   const [rotationAngle, setRotationAngle] = useState<number>(0);
   const [cameraFacingMode, setCameraFacingMode] = useState<"environment" | "user">("environment");
   const [showGridLines, setShowGridLines] = useState<boolean>(false);
@@ -183,29 +271,22 @@ export default function CabangPemasanganPage() {
   const [customTechNames, setCustomTechNames] = useState<string>("");
 
   const { data: techniciansData } = useQuery<{ id: number; fullName: string; username: string; role: string }[]>({
-    queryKey: ["technicians-list"],
+    queryKey: ["technicians-list", user?.id, user?.branchId],
     queryFn: () => apiFetch<{ id: number; fullName: string; username: string; role: string }[]>("/api/users/technicians"),
   });
   const technicians = techniciansData || [];
 
   // 1. Fetch Active Trackings for Cabang
   const { data: trackingsData, isLoading: isTrackingsLoading } = useQuery({
-    queryKey: ["cabang-tracking"],
-    queryFn: () => apiFetch<{ data: TrackingItem[] }>("/api/tracking"),
+    queryKey: ["cabang-tracking", "installation-options", user?.id],
+    queryFn: () => apiFetch<{ data: TrackingItem[] }>("/api/branch/installation-options"),
   });
 
-  const readyForAllocTrackings = useMemo(() => {
-    const list = trackingsData?.data || [];
-    return list.filter(
-      (t) =>
-        (t.status === "DITERIMA_CABANG" || t.status === "MENUNGGU_PEMASANGAN") &&
-        t.remainingQuantity > 0
-    );
-  }, [trackingsData]);
+  const readyForAllocTrackings = trackingsData?.data ?? [];
 
   // 2. Fetch Allocations
   const { data: allocationsData, isLoading: isAllocationsLoading } = useQuery({
-    queryKey: ["cabang-allocations"],
+    queryKey: ["cabang-allocations", user?.id],
     queryFn: () => apiFetch<{ data: AllocationItem[] }>("/api/branch/my-allocations"),
   });
 
@@ -266,12 +347,47 @@ export default function CabangPemasanganPage() {
       queryClient.invalidateQueries({ queryKey: ["cabang-allocations"] });
       queryClient.invalidateQueries({ queryKey: ["cabang-tracking"] });
       queryClient.invalidateQueries({ queryKey: ["branch-stocks"] });
+      queryClient.invalidateQueries({ queryKey: ["gis-material-locations"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      setActiveTab("history");
       closeCameraModal();
     },
     onError: (err: Error) => {
       toast({ variant: "destructive", title: "Gagal Kirim Bukti", description: err.message });
     },
   });
+
+  // Mutation: Batalkan bukti yang masih menunggu verifikasi (untuk kirim ulang)
+  const cancelEvidenceMutation = useMutation({
+    mutationFn: async (evidenceUuid: string) => {
+      return apiFetch(`/api/branch/evidence/${evidenceUuid}/cancel`, { method: "POST" });
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Bukti Dibatalkan",
+        description: data?.message || "Stok dikembalikan. Kirim ulang bukti dengan data yang benar.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["cabang-allocations"] });
+      queryClient.invalidateQueries({ queryKey: ["cabang-tracking"] });
+      queryClient.invalidateQueries({ queryKey: ["branch-stocks"] });
+      queryClient.invalidateQueries({ queryKey: ["gis-material-locations"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      setActiveTab("camera");
+    },
+    onError: (err: Error) => {
+      toast({ variant: "destructive", title: "Gagal Membatalkan", description: err.message });
+    },
+  });
+
+  const handleCancelEvidence = (alloc: AllocationItem) => {
+    if (!alloc.pendingEvidenceUuid) return;
+    if (!window.confirm(`Batalkan bukti titik #${alloc.allocationId} (${alloc.referenceNo})?\n${alloc.installedQty ?? alloc.quantity} unit dikembalikan ke stok. Bukti titik lain tidak berubah.`)) return;
+    cancelEvidenceMutation.mutate(alloc.pendingEvidenceUuid, {
+      onSuccess: () => openCameraModal({ ...alloc, status: "PENDING", pendingEvidenceUuid: null, installedQty: null, evidenceCancelled: true }),
+    });
+  };
 
   // Helper: Open Allocation Modal
   const openAllocationDialog = (t: TrackingItem) => {
@@ -307,8 +423,8 @@ export default function CabangPemasanganPage() {
   // Helper: Handle Allocation Save
   const handleSaveAllocation = () => {
     if (!selectedTrackingForAlloc) return;
-    const qty = parseInt(allocQuantity);
-    if (!qty || qty <= 0) {
+    const qty = Number(allocQuantity);
+    if (!Number.isSafeInteger(qty) || qty <= 0) {
       toast({ variant: "destructive", title: "Kuantitas Tidak Valid", description: "Jumlah harus lebih dari 0." });
       return;
     }
@@ -424,6 +540,10 @@ export default function CabangPemasanganPage() {
     if (!navigator.geolocation) return undefined;
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
+        if (!evidenceLocation(pos.coords.latitude, pos.coords.longitude)) {
+          setCurrentGps(null);
+          return;
+        }
         setCurrentGps({
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
@@ -431,6 +551,7 @@ export default function CabangPemasanganPage() {
         });
       },
       (err) => {
+        setCurrentGps(null);
         console.warn("GPS error:", err.message);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
@@ -441,23 +562,24 @@ export default function CabangPemasanganPage() {
   // Open modal with automatic draft restoration
   const openCameraModal = (alloc: AllocationItem) => {
     setSelectedAllocation(alloc);
-    setInstalledQty(String(alloc.quantity));
     setRotationAngle(0);
 
     const draft = getEvidenceDraft(alloc.allocationId);
+    setInstalledQty(draft?.installedQty ?? String(alloc.quantity));
+    setLocationNote(draft?.locationNote ?? alloc.locationNote ?? "");
+    setSelectedTechIds(draft?.selectedTechIds ?? []);
+    setCustomTechNames(draft?.customTechNames ?? "");
+    setCapturedGps(draft?.gps ?? null);
+    captureTimeRef.current = draft?.captureTime ?? null;
     if (draft && draft.photoBeforeBase64) {
       setCapturedPhotoBefore(draft.photoBeforeBase64);
-      if (draft.photoAfterBase64) {
+      if (draft.photoAfterBase64 && draft.gps && draft.captureTime) {
         setCapturedPhotoAfter(draft.photoAfterBase64);
-        captureTimeRef.current = draft.savedAt ?? null;
         setPhotoStage("REVIEW");
       } else {
         setCapturedPhotoAfter("");
         setPhotoStage("AFTER");
       }
-      if (draft.selectedTechIds) setSelectedTechIds(draft.selectedTechIds);
-      if (draft.customTechNames) setCustomTechNames(draft.customTechNames);
-
       toast({
         title: "Draf Pekerjaan Dimuat",
         description: "Foto sebelum yang tersimpan otomatis berhasil dipulihkan.",
@@ -468,7 +590,6 @@ export default function CabangPemasanganPage() {
       setPhotoStage("BEFORE");
     }
 
-    if (!(draft && draft.photoAfterBase64)) captureTimeRef.current = null;
     setCameraModalOpen(true);
   };
 
@@ -484,12 +605,13 @@ export default function CabangPemasanganPage() {
     setDraftVersion((v) => v + 1);
     setCapturedPhotoBefore("");
     setCapturedPhotoAfter("");
+    setCapturedGps(null);
+    captureTimeRef.current = null;
     setPhotoStage("BEFORE");
     toast({
       title: "Draf Direset",
       description: "Data draf foto untuk titik ini telah dihapus.",
     });
-    startCamera();
   };
 
   useEffect(() => {
@@ -560,6 +682,7 @@ export default function CabangPemasanganPage() {
     // Watermark Info
     const isBefore = stage === "BEFORE";
     const dateStr = new Date().toLocaleString("id-ID", {
+      timeZone: "Asia/Makassar",
       timeZoneName: "short",
       year: "numeric",
       month: "long",
@@ -631,12 +754,12 @@ export default function CabangPemasanganPage() {
     // Line 2: Material & Ref
     ctx.font = "normal 10.5px sans-serif";
     ctx.fillStyle = "#e2e8f0";
-    ctx.fillText(`Material: ${itemName} (${qty} unit) • Ref: ${refNo}`, textX, boxY + 52);
+    ctx.fillText(`Material: ${itemName} (alokasi ${qty} unit) • Ref: ${refNo}`, textX, boxY + 52, boxWidth - 32);
 
     // Line 3: Petugas & Waktu
     ctx.font = "normal 10px sans-serif";
     ctx.fillStyle = "#cbd5e1";
-    ctx.fillText(`Petugas: ${officer} • Cabang: ${branch} • ${dateStr}`, textX, boxY + 74);
+    ctx.fillText(`Petugas: ${officer} • Cabang: ${branch} • ${dateStr}`, textX, boxY + 74, boxWidth - 32);
 
     // Line 4: Koordinat GPS
     ctx.font = "normal 10px sans-serif";
@@ -670,12 +793,18 @@ export default function CabangPemasanganPage() {
 
     if (stage === "BEFORE") {
       setCapturedPhotoBefore(dataUrl);
+      setCapturedPhotoAfter("");
+      setCapturedGps(null);
+      captureTimeRef.current = null;
       setPhotoStage("AFTER");
       // AUTO SAVE DRAFT TO LOCALSTORAGE
       const draftSaved = saveEvidenceDraft(selectedAllocation.allocationId, {
         itemName: selectedAllocation.itemName,
         referenceNo: selectedAllocation.referenceNo,
         photoBeforeBase64: dataUrl,
+        photoAfterBase64: undefined,
+        gps: undefined,
+        captureTime: undefined,
         photoStage: "AFTER",
         selectedTechIds,
         customTechNames,
@@ -689,12 +818,18 @@ export default function CabangPemasanganPage() {
       });
     } else {
       setCapturedPhotoAfter(dataUrl);
+      setCapturedGps(currentGps);
       captureTimeRef.current = new Date().toISOString();
       setPhotoStage("REVIEW");
       stopCamera();
       // AUTO SAVE DRAFT TO LOCALSTORAGE
-      saveEvidenceDraft(selectedAllocation.allocationId, {
+      const draftSaved = saveEvidenceDraft(selectedAllocation.allocationId, {
+        photoBeforeBase64: capturedPhotoBefore,
         photoAfterBase64: dataUrl,
+        gps: currentGps,
+        captureTime: captureTimeRef.current,
+        locationNote,
+        installedQty,
         photoStage: "REVIEW",
         selectedTechIds,
         customTechNames,
@@ -702,7 +837,8 @@ export default function CabangPemasanganPage() {
       setDraftVersion((v) => v + 1);
       toast({
         title: "Foto 2 (Sesudah) Berhasil",
-        description: "Kedua foto tersimpan. Silakan periksa sebelum mengirim.",
+        description: draftSaved ? "Kedua foto tersimpan. Silakan periksa sebelum mengirim."
+          : "Draf tidak tersimpan. Jangan tutup halaman sebelum bukti terkirim.",
       });
     }
   };
@@ -718,18 +854,16 @@ export default function CabangPemasanganPage() {
       return;
     }
 
-    // Koordinat bukti harus hasil GPS perangkat. Tidak ada koordinat pengganti (rencana/bawaan),
-    // karena itu membuat pemeriksaan deviasi lokasi oleh SPI tidak berarti.
-    if (!currentGps) {
+    if (!capturedGps || !evidenceLocation(capturedGps.lat, capturedGps.lon) || !captureTimeRef.current) {
       toast({
         variant: "destructive",
         title: "GPS Belum Terkunci",
-        description: "Aktifkan lokasi (GPS) di HP dan izinkan akses lokasi untuk situs ini, tunggu sampai indikator GPS muncul, lalu kirim lagi.",
+        description: "Ambil ulang foto sesudah pemasangan saat GPS terkunci.",
       });
       return;
     }
-    const lat = currentGps.lat;
-    const lon = currentGps.lon;
+    const lat = capturedGps.lat;
+    const lon = capturedGps.lon;
 
     const selectedTechObjects = (techniciansData || []).filter((t) => selectedTechIds.includes(t.id));
     const selectedNames = selectedTechObjects.map((t) => t.fullName);
@@ -745,8 +879,8 @@ export default function CabangPemasanganPage() {
       return;
     }
 
-    const installedNum = parseInt(installedQty);
-    if (!Number.isInteger(installedNum) || installedNum < 0 || installedNum > selectedAllocation.quantity) {
+    const installedNum = Number(installedQty);
+    if (!installedQty.trim() || !Number.isInteger(installedNum) || installedNum < 0 || installedNum > selectedAllocation.quantity) {
       toast({
         variant: "destructive",
         title: "Jumlah Terpasang Tidak Valid",
@@ -762,8 +896,9 @@ export default function CabangPemasanganPage() {
       photoBase64: capturedPhotoAfter,
       latitude: lat,
       longitude: lon,
-      gpsAccuracy: currentGps.accuracy,
-      clientCaptureTime: captureTimeRef.current ?? new Date().toISOString(),
+      gpsAccuracy: capturedGps.accuracy,
+      clientCaptureTime: captureTimeRef.current,
+      locationNote: locationNote.trim(),
       idempotencyKey: crypto.randomUUID(),
       technicianNames: allNames.join(", "),
       technicianIds: selectedTechIds.join(","),
@@ -927,10 +1062,11 @@ export default function CabangPemasanganPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-0.5">
                           <h3 className="font-bold text-sm text-foreground">{alloc.itemName}</h3>
-                          <p className="text-[11px] font-mono text-muted-foreground">Ref: {alloc.referenceNo}</p>
+                          <p className="text-[11px] font-mono text-muted-foreground">{alloc.referenceNo} · Titik #{alloc.allocationId}</p>
+                          {alloc.locationNote && <p className="text-xs break-words">{alloc.locationNote}</p>}
                         </div>
                         <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0.5 rounded-lg">
-                          Qty: {alloc.quantity}
+                          {alloc.quantity} unit
                         </Badge>
                       </div>
 
@@ -948,11 +1084,7 @@ export default function CabangPemasanganPage() {
                         </div>
                       )}
 
-                      {alloc.status === "REJECTED" && (
-                        <div className="p-2.5 rounded-xl bg-rose-500/10 text-[11px] text-rose-500">
-                          Bukti ditolak oleh auditor SPI. Ambil ulang foto dengan sudut & watermark GPS jelas.
-                        </div>
-                      )}
+                      <ResubmissionNote point={alloc} />
 
                       <Button
                         onClick={() => openCameraModal(alloc)}
@@ -977,33 +1109,8 @@ export default function CabangPemasanganPage() {
                   <p className="text-xs font-semibold text-foreground">Belum Ada Bukti Selesai</p>
                 </div>
               ) : (
-                completedAllocations.map((alloc) => {
-                  const isVerified = alloc.status === "VERIFIED";
-                  return (
-                    <div
-                      key={alloc.allocationId}
-                      className="p-3.5 rounded-2xl bg-card flex items-center justify-between gap-3 shadow-[var(--surface-shadow)]"
-                    >
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="font-bold text-xs text-foreground truncate">{alloc.itemName}</p>
-                        <p className="text-[10px] text-muted-foreground font-mono">
-                          Ref: {alloc.referenceNo} • Qty: {alloc.quantity}
-                        </p>
-                      </div>
-                      <Badge
-                        variant={isVerified ? "default" : "secondary"}
-                        className={`text-[10px] font-semibold shrink-0 gap-1 rounded-full ${
- isVerified
- ?"bg-emerald-600 text-white"
- :"bg-amber-500/10 text-amber-600 dark:text-amber-400"
- }`}
-                      >
-                        {isVerified ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                        {isVerified ? "TERVERIFIKASI" : "MENUNGGU SPI"}
-                      </Badge>
-                    </div>
-                  );
-                })
+                completedAllocations.map(alloc => <PointHistory key={alloc.allocationId} point={alloc}
+                  onCancel={handleCancelEvidence} cancelling={cancelEvidenceMutation.isPending} />)
               )}
             </div>
           )}
@@ -1084,7 +1191,7 @@ export default function CabangPemasanganPage() {
                           Total: <strong className="text-foreground">{track.totalQuantity}</strong>
                         </span>
                         <span className="text-muted-foreground">
-                          Terpasang/Alokasi: <strong className="text-foreground">{track.installedQuantity}</strong>
+                          Terpasang: <strong className="text-foreground">{track.installedQuantity}</strong>
                         </span>
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                           Sisa: {track.remainingQuantity}
@@ -1141,11 +1248,12 @@ export default function CabangPemasanganPage() {
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="font-semibold text-sm text-foreground">{alloc.itemName}</h3>
                         <Badge variant="secondary" className="text-[11px] font-mono">
-                          Qty: {alloc.quantity}
+                          {alloc.quantity} unit
                         </Badge>
                       </div>
 
-                      <p className="text-xs text-muted-foreground font-mono">Ref: {alloc.referenceNo}</p>
+                      <p className="text-xs text-muted-foreground font-mono">{alloc.referenceNo} · Titik #{alloc.allocationId}</p>
+                      {alloc.locationNote && <p className="text-xs break-words">{alloc.locationNote}</p>}
 
                       {alloc.plannedLatitude && alloc.plannedLongitude && (
                         <div className="flex items-center gap-1 text-[11px] text-muted-foreground font-mono">
@@ -1162,11 +1270,7 @@ export default function CabangPemasanganPage() {
                         </div>
                       )}
 
-                      {alloc.status === "REJECTED" && (
-                        <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 text-[11px] text-rose-700 dark:text-rose-300">
-                          Bukti sebelumnya ditolak SPI. Harap foto ulang dengan sudut & GPS yang jelas.
-                        </div>
-                      )}
+                      <ResubmissionNote point={alloc} />
                     </div>
 
                     <Button
@@ -1186,7 +1290,7 @@ export default function CabangPemasanganPage() {
         {/* ─── TAB 3: RIWAYAT ─── */}
         <TabsContent value="history" className="space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-foreground">Status Verifikasi Evidence</h2>
+            <h2 className="text-base font-semibold text-foreground">Riwayat bukti pemasangan</h2>
             <p className="text-xs text-muted-foreground">Pantau status persetujuan auditor SPI terhadap bukti yang telah dikirim.</p>
           </div>
 
@@ -1197,32 +1301,8 @@ export default function CabangPemasanganPage() {
             </Card>
           ) : (
             <div className="grid gap-2">
-              {completedAllocations.map((alloc) => {
-                const isVerified = alloc.status === "VERIFIED";
-                return (
-                  <Card key={alloc.allocationId} className="p-4 shadow-[var(--surface-shadow)] border-0 bg-card">
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-sm text-foreground">{alloc.itemName}</div>
-                        <div className="text-xs text-muted-foreground font-mono">
-                          Ref: {alloc.referenceNo} | Qty: {alloc.quantity}
-                        </div>
-                      </div>
-                      <Badge
-                        variant={isVerified ? "default" : "secondary"}
-                        className={
-                          isVerified
-                            ? "bg-emerald-600 hover:bg-emerald-600 text-white gap-1"
-                            : "bg-amber-100 text-amber-800 border-amber-200 gap-1"
-                        }
-                      >
-                        {isVerified ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                        {isVerified ? "TERVERIFIKASI (GIS)" : "MENUNGGU VERIFIKASI SPI"}
-                      </Badge>
-                    </div>
-                  </Card>
-                );
-              })}
+              {completedAllocations.map(alloc => <PointHistory key={alloc.allocationId} point={alloc}
+                onCancel={handleCancelEvidence} cancelling={cancelEvidenceMutation.isPending} />)}
             </div>
           )}
         </TabsContent>
@@ -1251,7 +1331,7 @@ export default function CabangPemasanganPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Jumlah yang Dipasang di Titik Ini *</Label>
+                <Label>Jumlah unit di titik ini *</Label>
                 <Input
                   type="number"
                   min="1"
@@ -1321,16 +1401,16 @@ export default function CabangPemasanganPage() {
                   <span>Dokumentasi Pemasangan</span>
                 </h3>
                 <p className="text-xs text-neutral-400 mt-0.5 truncate max-w-xs sm:max-w-md">
-                  {selectedAllocation?.itemName} (Qty: {selectedAllocation?.quantity})
+                  Titik #{selectedAllocation?.allocationId} · {selectedAllocation?.itemName} ({selectedAllocation?.quantity} unit)
                 </p>
               </div>
 
               {/* GPS Telemetry Pill */}
               <div className="flex items-center gap-2">
-                {currentGps ? (
+                {displayedGps ? (
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/60 text-emerald-400 text-[11px] font-mono">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                    <span>GPS ±{currentGps.accuracy.toFixed(0)}m</span>
+                    <span>GPS ±{displayedGps.accuracy.toFixed(0)}m</span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/60 text-amber-400 text-[11px] font-mono">
@@ -1641,10 +1721,7 @@ export default function CabangPemasanganPage() {
                       variant="ghost"
                       size="sm"
                       className="w-full text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 h-8 gap-1.5"
-                      onClick={() => {
-                        setPhotoStage("BEFORE");
-                        startCamera();
-                      }}
+                      onClick={() => setPhotoStage("BEFORE")}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Ganti / Foto Ulang Sebelum
@@ -1687,10 +1764,7 @@ export default function CabangPemasanganPage() {
                       variant="ghost"
                       size="sm"
                       className="w-full text-xs text-neutral-300 hover:text-white hover:bg-neutral-800 h-8 gap-1.5"
-                      onClick={() => {
-                        setPhotoStage("AFTER");
-                        startCamera();
-                      }}
+                      onClick={() => setPhotoStage("AFTER")}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Ganti / Foto Ulang Sesudah
@@ -1700,6 +1774,11 @@ export default function CabangPemasanganPage() {
 
                 {/* Jumlah benar-benar terpasang — selisih wajib retur */}
                 <div className="p-3.5 rounded-2xl bg-neutral-900 space-y-2">
+                  <Label htmlFor="installation-location" className="text-xs font-semibold text-white">Lokasi jaringan atau nomor SR</Label>
+                  <Input id="installation-location" value={locationNote} maxLength={300} placeholder="Misalnya: Jl. Merdeka, SR 123"
+                    className="text-xs h-9 bg-neutral-950 border-0 text-white placeholder:text-neutral-500 rounded-xl"
+                    onChange={e => setLocationNote(e.target.value)}
+                    onBlur={() => selectedAllocation && saveEvidenceDraft(selectedAllocation.allocationId, { locationNote })} />
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-semibold text-white flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 text-neutral-400" />
@@ -1715,11 +1794,12 @@ export default function CabangPemasanganPage() {
                     placeholder={`0 - ${selectedAllocation?.quantity ?? 0}`}
                     value={installedQty}
                     onChange={(e) => setInstalledQty(e.target.value)}
+                    onBlur={() => selectedAllocation && saveEvidenceDraft(selectedAllocation.allocationId, { installedQty })}
                     className="text-xs h-9 bg-neutral-950 border-0 text-white placeholder:text-neutral-500 rounded-xl"
                   />
-                  {selectedAllocation && installedQty !== "" && parseInt(installedQty) < selectedAllocation.quantity && (
+                  {selectedAllocation && installedQty !== "" && Number(installedQty) >= 0 && Number(installedQty) < selectedAllocation.quantity && (
                     <p className="text-[11px] text-amber-400">
-                      Selisih {selectedAllocation.quantity - (parseInt(installedQty) || 0)} unit wajib diretur ke gudang dalam 7 hari setelah diverifikasi.
+                      Selisih {selectedAllocation.quantity - Number(installedQty)} unit wajib diretur ke gudang dalam 7 hari setelah diverifikasi.
                     </p>
                   )}
                 </div>
@@ -1798,7 +1878,7 @@ export default function CabangPemasanganPage() {
               <Button
                 onClick={handleSubmitEvidence}
                 disabled={submitEvidenceMutation.isPending}
-                className="gap-2 bg-emerald-600 hover:bg-emerald-500 text-white shadow-md text-xs h-9 px-4 rounded-xl"
+                className="gap-2 shadow-md text-xs h-9 px-4 rounded-xl"
               >
                 <ShieldCheck className="w-4 h-4" />
                 {submitEvidenceMutation.isPending ? "Mengunggah..." : "Kirim Bukti ke Auditor SPI"}

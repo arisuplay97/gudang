@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
-import { eq, and, or, ilike, sql, desc } from "drizzle-orm";
+import { eq, and, or, ilike, sql, desc, inArray } from "drizzle-orm";
 import {
     db,
     materialTrackingTable,
@@ -15,14 +15,10 @@ import {
     materialReceiptsTable,
     usersTable,
 } from "@workspace/db";
-import { requireAuth, requireRole } from "../lib/auth";
+import { requireAuth } from "../lib/auth";
+import { loadProgress } from "../lib/installation";
 
 const router: IRouter = Router();
-
-/**
- * Configuration constants (Section 18 — SLA configurable)
- */
-const SLA_DAYS = 7;
 
 // ─── LIST TRACKING ───
 router.get("/tracking", requireAuth, async (req, res): Promise<void> => {
@@ -32,11 +28,11 @@ router.get("/tracking", requireAuth, async (req, res): Promise<void> => {
     const offset = (page - 1) * limit;
 
     const conditions: any[] = [];
-    if (status) conditions.push(eq(materialTrackingTable.status, status as string));
     if (branchId) conditions.push(eq(materialTrackingTable.branchId, parseInt(branchId as string)));
 
     // Filter by branch for CABANG users
-    if (req.session.userRole === "CABANG" && req.session.branchId) {
+    if (req.session.userRole === "CABANG") {
+        if (!req.session.branchId) { res.status(403).json({ error: "Akun belum terhubung ke cabang." }); return; }
         conditions.push(eq(materialTrackingTable.branchId, req.session.branchId));
     }
 
@@ -51,83 +47,12 @@ router.get("/tracking", requireAuth, async (req, res): Promise<void> => {
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-    const [{ count }] = await db
-        .select({ count: sql<number>`count(*)` })
-        .from(materialTrackingTable)
-        .leftJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
-        .leftJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
-        .leftJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
-        .where(whereClause);
-    const total = Number(count);
-
-    const rows = await db
-        .select({
-            id: materialTrackingTable.id,
-            uuid: materialTrackingTable.uuid,
-            status: materialTrackingTable.status,
-            branchId: materialTrackingTable.branchId,
-            branchName: branchesTable.name,
-            transactionItemId: materialTrackingTable.transactionItemId,
-            itemName: itemsTable.name,
-            itemCode: itemsTable.code,
-            quantity: stockOutItemsTable.quantity,
-            referenceNo: stockOutTable.referenceNo,
-            slaStartAt: materialTrackingTable.slaStartAt,
-            slaDeadlineAt: materialTrackingTable.slaDeadlineAt,
-            receivedAt: materialTrackingTable.receivedAt,
-            receivedBy: materialTrackingTable.receivedBy,
-            receivedByName: usersTable.fullName,
-            receivedByUsername: usersTable.username,
-            installedAt: materialTrackingTable.installedAt,
-            verifiedAt: materialTrackingTable.verifiedAt,
-            createdAt: materialTrackingTable.createdAt,
-        })
-        .from(materialTrackingTable)
-        .leftJoin(branchesTable, eq(materialTrackingTable.branchId, branchesTable.id))
-        .leftJoin(stockOutItemsTable, eq(materialTrackingTable.transactionItemId, stockOutItemsTable.id))
-        .leftJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
-        .leftJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
-        .leftJoin(usersTable, eq(materialTrackingTable.receivedBy, usersTable.id))
-        .where(whereClause)
-        .orderBy(desc(materialTrackingTable.createdAt))
-        .limit(limit)
-        .offset(offset);
-
-    // Compute SLA status and installed_quantity for each tracking
-    const enriched = await Promise.all(rows.map(async (row) => {
-        // Installed quantity (Section 19 — derived, not stored)
-        const [allocSum] = await db
-            .select({ total: sql<number>`COALESCE(SUM(${installationAllocationsTable.quantity}), 0)` })
-            .from(installationAllocationsTable)
-            .where(eq(installationAllocationsTable.trackingId, row.id));
-
-        const installedQuantity = Number(allocSum?.total ?? 0);
-        const totalQuantity = row.quantity ?? 0;
-        const isPartial = installedQuantity > 0 && installedQuantity < totalQuantity;
-        const remainingQuantity = totalQuantity - installedQuantity;
-
-        // SLA status (Section 18)
-        let slaStatus = "NORMAL";
-        if (row.slaDeadlineAt && row.status !== "TERVERIFIKASI") {
-            const now = new Date();
-            const deadline = new Date(row.slaDeadlineAt);
-            const hoursLeft = (deadline.getTime() - now.getTime()) / (1000 * 60 * 60);
-            if (hoursLeft <= 0) slaStatus = "OVERDUE";
-            else if (hoursLeft <= 24) slaStatus = "KRITIS";
-            else if (hoursLeft <= 48) slaStatus = "WARNING";
-        }
-
-        return {
-            ...row,
-            installedQuantity,
-            totalQuantity,
-            remainingQuantity,
-            isPartial,
-            slaStatus,
-        };
-    }));
-
-    res.json({ data: enriched, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+    // Project the entire shipment line before filtering by status or splitting pages.
+    const units = (await loadProgress(db, whereClause))
+        .filter(row => !status || row.status === status)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id);
+    const total = units.length;
+    res.json({ data: units.slice(offset, offset + limit), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
 });
 
 // ─── GET TRACKING DETAIL (Material Journey — Section 33) ───
@@ -223,9 +148,14 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
         // Get branch
         const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, tracking.branchId));
 
-        // Get allocations
+        const progress = (await loadProgress(db, eq(materialTrackingTable.transactionItemId, tracking.transactionItemId)))
+            .find(u => u.id === tracking.id);
+        if (!progress) { res.status(404).json({ error: "Pelacakan tidak ditemukan." }); return; }
+        Object.assign(tracking, progress);
+
         const allocations = await db.select().from(installationAllocationsTable)
-            .where(eq(installationAllocationsTable.trackingId, tracking.id));
+            .where(inArray(installationAllocationsTable.id, progress.allocationIds))
+            .orderBy(installationAllocationsTable.id);
 
         // Get evidence for each allocation
         const allocationsWithEvidence = await Promise.all(allocations.map(async (alloc) => {
@@ -271,14 +201,15 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
                     notes: materialVerificationsTable.notes,
                 })
                 .from(materialVerificationsTable)
-                .where(eq(materialVerificationsTable.trackingId, tracking.id))
+                .where(inArray(materialVerificationsTable.evidenceId, evidence.map(e => e.id)))
                 .orderBy(desc(materialVerificationsTable.verifiedAt));
 
             return { ...alloc, evidence, verifications };
         }));
 
         // Fallbacks for installer and verifier from evidence / verifications
-        const allEvidences = allocationsWithEvidence.flatMap((a) => a.evidence || []);
+        const allEvidences = allocationsWithEvidence.flatMap((a) => a.evidence || [])
+            .filter(e => ["PENDING", "TERVERIFIKASI"].includes(e.status));
         const techName = allEvidences.map((e) => e.technicianNames).find(Boolean) ||
             allEvidences.map((e) => e.capturedByName || e.capturedByUsername).find(Boolean);
         if (techName) {
@@ -292,8 +223,9 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
             tracking.installedAt = instTime;
         }
 
-        const allVerifications = allocationsWithEvidence.flatMap((a) => a.verifications || []);
-        if (allVerifications.length > 0) {
+        const allVerifications = allocationsWithEvidence.flatMap((a) => a.verifications || [])
+            .filter(v => v.status === "TERVERIFIKASI");
+        if (tracking.status === "TERVERIFIKASI" && allVerifications.length > 0) {
             const lastVer = allVerifications[0];
             if (!tracking.verifiedByName) {
                 tracking.verifiedByName = lastVer.verifiedByName;
@@ -322,10 +254,6 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
             .where(eq(materialTrackingEventsTable.trackingId, tracking.id))
             .orderBy(materialTrackingEventsTable.eventTime);
 
-        // Compute installed quantity
-        const installedQuantity = allocations.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
-        const totalQuantity = Number(txItem?.quantity ?? 0);
-
         res.json({
             tracking,
             item: txItem,
@@ -334,10 +262,12 @@ router.get("/tracking/:uuid", requireAuth, async (req, res): Promise<void> => {
             allocations: allocationsWithEvidence,
             events,
             summary: {
-                totalQuantity,
-                installedQuantity,
-                remainingQuantity: Math.max(0, totalQuantity - installedQuantity),
-                isPartial: installedQuantity > 0 && installedQuantity < totalQuantity,
+                totalQuantity: progress.totalQuantity,
+                installedQuantity: progress.installedQuantity,
+                remainingQuantity: progress.remainingQuantity,
+                waitingQuantity: progress.waitingQuantity,
+                returnQuantity: progress.returnQuantity,
+                isPartial: progress.isPartial,
             },
         });
     } catch (err: any) {

@@ -31,7 +31,7 @@ export const DEFAULT_INSTITUTION_PROFILE: InstitutionProfile = {
   directorTitle: "Direktur Utama",
   warehouseHeadName: "Ahmad Munawir, S.Sos.",
   warehouseHeadNip: "19840215 200801 1 007",
-  warehouseHeadTitle: "Kepala Bagian Logistik & Gudang",
+  warehouseHeadTitle: "Kepala Bidang Gudang",
   spiHeadName: "Lalu Muhammad Ikhsan, S.E., M.Ak.",
   spiHeadNip: "19810920 200604 1 005",
   spiHeadTitle: "Kepala Satuan Pengawas Intern (SPI)",
@@ -41,7 +41,11 @@ export function getInstitutionProfile(): InstitutionProfile {
   try {
     const saved = localStorage.getItem("sigaplek_institution_profile");
     if (saved) {
-      return { ...DEFAULT_INSTITUTION_PROFILE, ...JSON.parse(saved) };
+      const profile = { ...DEFAULT_INSTITUTION_PROFILE, ...JSON.parse(saved) };
+      if (profile.warehouseHeadTitle === "Kepala Bagian Logistik & Gudang") {
+        profile.warehouseHeadTitle = DEFAULT_INSTITUTION_PROFILE.warehouseHeadTitle;
+      }
+      return profile;
     }
   } catch (e) {
     console.error("Error reading institution profile", e);

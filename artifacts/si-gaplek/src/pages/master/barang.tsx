@@ -341,7 +341,7 @@ export default function BarangPage() {
           <Button
             variant="outline"
             onClick={() => setImportOpen(true)}
-            className="gap-2 text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800"
+            className="gap-2 text-primary hover:bg-primary/10"
           >
             <FileSpreadsheet className="w-4 h-4" /> Import Excel
           </Button>
@@ -639,7 +639,7 @@ export default function BarangPage() {
                                     <Button
                                       size="icon"
                                       variant="ghost"
-                                      className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                      className="h-7 w-7 text-primary hover:bg-primary/10"
                                       onClick={() => setLabelPrintItems([{
                                         id: item.id,
                                         code: item.code,
@@ -783,7 +783,7 @@ export default function BarangPage() {
       {/* ── Delete Confirmation ─────────────────────────────── */}
       <Dialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
         <DialogContent className={formDialogClass("sm")}>
-          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Material?" description={<>Material yang belum pernah digunakan akan dihapus permanen. Jika sudah memiliki riwayat transaksi/surat jalan, statusnya otomatis dinonaktifkan agar rekam jejak logistik tetap aman.</>} />
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Material?" description={<>Material yang belum pernah digunakan akan dihapus permanen. Jika sudah memiliki riwayat transaksi/surat jalan, statusnya otomatis dinonaktifkan agar riwayat gudang tetap tersimpan.</>} />
           <FormDialogFooter>
             <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button variant="destructive" onClick={() => deleteId && deleteMutation.mutate(deleteId)} disabled={deleteMutation.isPending}>
@@ -874,7 +874,7 @@ export default function BarangPage() {
                     </Button>
                     <Button
                       variant="outline"
-                      className="w-full gap-2 text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800 font-medium"
+                      className="w-full gap-2 text-primary hover:bg-primary/10 font-medium"
                       onClick={() => setLabelPrintItems([{
                         id: detailItem.id,
                         code: detailItem.code,

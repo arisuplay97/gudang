@@ -1,15 +1,14 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
 import { formatDate } from "./utils";
+import { stockLabel, stockMovement, stockStatus, type StockBalance } from "./branch-stock";
 
-export interface BranchStockPdfRow {
+export interface BranchStockPdfRow extends StockBalance {
   branchName: string;
   itemCode: string;
   itemName: string;
   categoryName: string | null;
   unitName: string | null;
-  quantity: number;
-  minimumStock: number;
   updatedAt?: string;
 }
 
@@ -40,7 +39,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
   rows: BranchStockPdfRow[];
   printedBy?: string;
 }) {
-  const { branchName, rows, printedBy = "Petugas Logistik Cabang" } = params;
+  const { branchName, rows, printedBy = "Admin Cabang" } = params;
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -49,12 +48,13 @@ export function exportBeritaAcaraStokCabangPdf(params: {
 
   const now = new Date();
   const dateStr = now.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Makassar",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-  const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-  const year = now.getFullYear();
+  const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Makassar" });
+  const year = now.toLocaleDateString("id-ID", { year: "numeric", timeZone: "Asia/Makassar" });
   const docNumber = `BA-STOK/${branchName.toUpperCase().replace(/\s+/g, "-")}/${year}/${String(now.getTime()).slice(-5)}`;
 
   // ── KOP SURAT RESMI ──
@@ -92,8 +92,9 @@ export function exportBeritaAcaraStokCabangPdf(params: {
   doc.text(`Nomor Registrasi: ${docNumber}`, 105, 46, { align: "center" });
 
   // ── METADATA KOTAK RINGKASAN ──
-  const totalUnits = rows.reduce((acc, r) => acc + (r.quantity || 0), 0);
-  const criticalItems = rows.filter((r) => r.quantity <= (r.minimumStock || 5)).length;
+  const physical = rows.reduce((acc, r) => acc + r.quantity, 0);
+  const reserved = rows.reduce((acc, r) => acc + r.reservedForReturn, 0);
+  const available = rows.reduce((acc, r) => acc + r.availableQuantity, 0);
 
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(...BORDER_COLOR);
@@ -113,31 +114,26 @@ export function exportBeritaAcaraStokCabangPdf(params: {
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...NAVY);
-  doc.text("TOTAL MATERIAL:", 125, 57);
-  doc.text("TOTAL FISIK & KRITIS:", 125, 64);
+  doc.text("FISIK / RETUR:", 125, 57);
+  doc.text("TERSEDIA:", 125, 64);
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...TEXT_DARK);
-  doc.text(`${rows.length} jenis aksesoris`, 165, 57);
-  doc.text(`${totalUnits} unit (${criticalItems} menipis)`, 165, 64);
+  doc.text(`${physical} / ${reserved} unit`, 155, 57);
+  doc.text(`${available} unit`, 155, 64);
 
   // ── TABEL DATA STOK ──
-  const tableBody = rows.map((r, idx) => {
-    const isSafe = r.quantity > (r.minimumStock || 5);
-    const isLow = r.quantity > 0 && r.quantity <= (r.minimumStock || 5);
-    const statusLabel = isSafe ? "AMAN" : isLow ? "MENIPIS" : "HABIS";
-
-    return [
+  const tableBody = rows.map((r, idx) => [
       idx + 1,
-      r.itemCode,
-      r.itemName,
-      r.categoryName || "-",
+      r.branchName,
+      [r.itemCode, r.itemName, r.categoryName].filter(Boolean).join("\n"),
       r.quantity,
+      r.reservedForReturn,
+      r.availableQuantity,
       r.unitName || "pcs",
-      r.minimumStock || 5,
-      statusLabel,
-    ];
-  });
+      r.minimumStock ?? 5,
+      stockLabel[stockStatus(r)].toUpperCase(),
+  ]);
 
   autoTable(doc, {
     startY: 73,
@@ -145,12 +141,13 @@ export function exportBeritaAcaraStokCabangPdf(params: {
     head: [
       [
         "NO",
-        "KODE",
-        "NAMA MATERIAL AKSESORIS",
-        "KATEGORI",
-        "SISA FISIK",
+        "CABANG",
+        "KODE / MATERIAL / KATEGORI",
+        "FISIK",
+        "CADANGAN RETUR",
+        "TERSEDIA",
         "SATUAN",
-        "MIN STOK",
+        "MIN.",
         "STATUS",
       ],
     ],
@@ -159,7 +156,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
     styles: {
       font: "helvetica",
       fontSize: 8,
-      cellPadding: 2.8,
+      cellPadding: 1.6,
       textColor: TEXT_DARK,
       valign: "middle",
       lineColor: BORDER_COLOR,
@@ -169,21 +166,22 @@ export function exportBeritaAcaraStokCabangPdf(params: {
       fillColor: NAVY,
       textColor: [255, 255, 255],
       fontStyle: "bold",
-      fontSize: 8,
+      fontSize: 7,
       halign: "center",
     },
     columnStyles: {
-      0: { halign: "center", cellWidth: 10 },
-      1: { halign: "center", cellWidth: 24, fontStyle: "bold" },
-      2: { cellWidth: 55 },
-      3: { cellWidth: 26 },
-      4: { halign: "right", cellWidth: 20, fontStyle: "bold" },
-      5: { halign: "center", cellWidth: 16 },
-      6: { halign: "right", cellWidth: 16 },
-      7: { halign: "center", cellWidth: 15, fontStyle: "bold" },
+      0: { halign: "center", cellWidth: 9 },
+      1: { cellWidth: 27 },
+      2: { cellWidth: 47 },
+      3: { halign: "right", cellWidth: 15 },
+      4: { halign: "right", cellWidth: 20 },
+      5: { halign: "right", cellWidth: 18, fontStyle: "bold" },
+      6: { halign: "center", cellWidth: 15 },
+      7: { halign: "right", cellWidth: 12 },
+      8: { halign: "center", cellWidth: 19, fontStyle: "bold" },
     },
     didParseCell: (data) => {
-      if (data.section === "body" && data.column.index === 7) {
+      if (data.section === "body" && data.column.index === 8) {
         const text = String(data.cell.raw);
         if (text === "AMAN") {
           data.cell.styles.textColor = [22, 101, 52];
@@ -209,11 +207,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(...TEXT_DARK);
-  doc.text(
-    `Demikian Berita Acara Rekapitulasi Sisa Stok ini dibuat dengan sebenar-benarnya berdasarkan pemeriksaan fisik di ${branchName}.`,
-    14,
-    signY
-  );
+  doc.text("Stok tersedia adalah stok fisik dikurangi cadangan retur. Batas minimum berlaku untuk stok tersedia.", 14, signY);
 
   const signBoxY = signY + 8;
   doc.setFont("helvetica", "normal");
@@ -221,7 +215,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
 
   // Kiri: Petugas Pembuat
   doc.text("Dihitung & Dibuat Oleh:", 25, signBoxY);
-  doc.text("Petugas Logistik / Admin Cabang,", 25, signBoxY + 5);
+  doc.text("Admin Cabang,", 25, signBoxY + 5);
 
   doc.setFont("helvetica", "bold");
   doc.text(`(  ${printedBy}  )`, 25, signBoxY + 28);
@@ -236,7 +230,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
   doc.setTextColor(...TEXT_DARK);
   doc.text(`Lombok Tengah, ${dateStr}`, 130, signBoxY);
   doc.text("Mengetahui & Menyetujui,", 130, signBoxY + 5);
-  doc.text(`Kepala Cabang ${branchName},`, 130, signBoxY + 9);
+  doc.text(branchName === "Semua Cabang Operasional" ? "Penanggung Jawab," : `Kepala ${branchName},`, 130, signBoxY + 9);
 
   doc.setFont("helvetica", "bold");
   doc.text("( .................................................... )", 130, signBoxY + 28);
@@ -264,7 +258,7 @@ export function exportBeritaAcaraStokCabangPdf(params: {
     doc.text(`Halaman ${i} dari ${pageCount}`, 196, 290, { align: "right" });
   }
 
-  const filename = `BERITA_ACARA_STOK_${branchName.toUpperCase().replace(/\s+/g, "_")}_${now.toISOString().split("T")[0]}.pdf`;
+  const filename = `BERITA_ACARA_STOK_${branchName.toUpperCase().replace(/\s+/g, "_")}_${now.toLocaleDateString("sv-SE", { timeZone: "Asia/Makassar" })}.pdf`;
   doc.save(filename);
 }
 
@@ -278,6 +272,8 @@ export function exportKartuStokMaterialPdf(params: {
   categoryName?: string | null;
   unitName?: string | null;
   currentStock: number;
+  reservedForReturn: number;
+  availableQuantity: number;
   minimumStock: number;
   movements: BranchLedgerPdfRow[];
   printedBy?: string;
@@ -286,13 +282,15 @@ export function exportKartuStokMaterialPdf(params: {
     branchName,
     itemCode,
     itemName,
-    categoryName = "Umum",
-    unitName = "pcs",
+    categoryName,
     currentStock,
+    reservedForReturn,
+    availableQuantity,
     minimumStock,
     movements,
-    printedBy = "Petugas Logistik Cabang",
+    printedBy = "Admin Cabang",
   } = params;
+  const unitName = params.unitName || "pcs";
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -302,11 +300,12 @@ export function exportKartuStokMaterialPdf(params: {
 
   const now = new Date();
   const dateStr = now.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Makassar",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
-  const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const timeStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Makassar" });
 
   // ── KOP SURAT ──
   doc.setFillColor(...NAVY);
@@ -333,7 +332,7 @@ export function exportKartuStokMaterialPdf(params: {
   // ── INFO ITEM BOX ──
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(...BORDER_COLOR);
-  doc.roundedRect(14, 38, 182, 26, 2, 2, "FD");
+  doc.roundedRect(14, 38, 182, 32, 2, 2, "FD");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
@@ -341,44 +340,34 @@ export function exportKartuStokMaterialPdf(params: {
   doc.text("NAMA AKSESORIS:", 18, 45);
   doc.text("KODE MATERIAL:", 18, 51);
   doc.text("CABANG PENYIMPAN:", 18, 57);
+  doc.text("BATAS MINIMUM:", 18, 63);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(...TEXT_DARK);
-  doc.text(`${itemName} (${categoryName})`, 55, 45);
+  doc.text(`${itemName} (${categoryName || "Umum"})`, 55, 44, { maxWidth: 70, lineHeightFactor: 0.95 });
   doc.text(`${itemCode} [Satuan: ${unitName}]`, 55, 51);
   doc.text(branchName, 55, 57);
+  doc.text(`${minimumStock} ${unitName}`, 55, 63);
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(...NAVY);
-  doc.text("SALDO SAAT INI:", 130, 45);
-  doc.text("BATAS MINIMUM:", 130, 51);
-  doc.text("STATUS AMAN:", 130, 57);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(currentStock <= minimumStock ? 185 : 22, currentStock <= minimumStock ? 28 : 101, currentStock <= minimumStock ? 28 : 52);
-  doc.text(`${currentStock} ${unitName}`, 165, 45);
+  doc.text("STOK FISIK:", 130, 45);
+  doc.text("CADANGAN RETUR:", 130, 51);
+  doc.text("TERSEDIA:", 130, 57);
+  doc.text("STATUS:", 130, 63);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
   doc.setTextColor(...TEXT_DARK);
-  doc.text(`${minimumStock} ${unitName}`, 165, 51);
-  doc.text(currentStock > minimumStock ? "Aman" : currentStock > 0 ? "Menipis" : "Habis", 165, 57);
+  doc.text(`${currentStock} ${unitName}`, 165, 45);
+  doc.text(`${reservedForReturn} ${unitName}`, 165, 51);
+  doc.text(`${availableQuantity} ${unitName}`, 165, 57);
+  doc.text(stockLabel[stockStatus({ availableQuantity, minimumStock })], 165, 63);
 
   // ── TABEL MUTASI (LEDGER) ──
   const tableData = movements.map((m, idx) => {
     const isMasuk = m.direction === "in";
-    const typeLabel =
-      m.movementType === "RECEIPT"
-        ? "Penerimaan Surat Jalan"
-        : m.movementType === "INSTALLATION"
-        ? "Pemasangan Fisik"
-        : m.movementType === "RETURN"
-        ? "Retur ke Gudang Pusat"
-        : m.movementType === "REJECTION_ROLLBACK"
-        ? "Rollback (Ditolak SPI)"
-        : m.movementType;
+    const typeLabel = stockMovement(m.movementType);
 
     const tgl = m.movementDate ? formatDate(m.movementDate) : "-";
 
@@ -395,7 +384,7 @@ export function exportKartuStokMaterialPdf(params: {
   });
 
   autoTable(doc, {
-    startY: 68,
+    startY: 74,
     margin: { left: 14, right: 14 },
     head: [
       [
@@ -430,12 +419,12 @@ export function exportKartuStokMaterialPdf(params: {
     columnStyles: {
       0: { halign: "center", cellWidth: 10 },
       1: { halign: "center", cellWidth: 26 },
-      2: { cellWidth: 42, fontStyle: "bold" },
+      2: { cellWidth: 38, fontStyle: "bold" },
       3: { cellWidth: 32 },
       4: { halign: "right", cellWidth: 16, textColor: [22, 101, 52], fontStyle: "bold" },
-      5: { halign: "right", cellWidth: 16, textColor: [185, 28, 28], fontStyle: "bold" },
+      5: { halign: "right", cellWidth: 18, textColor: [185, 28, 28], fontStyle: "bold" },
       6: { halign: "right", cellWidth: 20, fontStyle: "bold" },
-      7: { cellWidth: 20 },
+      7: { cellWidth: 22 },
     },
   });
 
@@ -453,7 +442,7 @@ export function exportKartuStokMaterialPdf(params: {
   doc.text(`Dicetak pada ${dateStr} ${timeStr} WITA oleh ${printedBy}`, 14, signY);
 
   const signBoxY = signY + 6;
-  doc.text("Petugas Logistik Cabang,", 25, signBoxY);
+  doc.text("Admin Cabang,", 25, signBoxY);
   doc.text(`(  ${printedBy}  )`, 25, signBoxY + 22);
 
   doc.text("Pengawas / Verifikator Lapangan,", 130, signBoxY);

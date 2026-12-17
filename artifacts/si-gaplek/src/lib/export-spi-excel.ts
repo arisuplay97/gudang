@@ -4,18 +4,43 @@ export interface SpiAuditReportRow {
   evidenceId: number;
   referenceNo: string;
   branchName: string;
-  detectedDistrict: string;
-  targetDistrict: string;
+  detectedDistrict: string | null;
+  targetDistrict: string | null;
+  validGps: boolean;
   isCrossDistrict: boolean;
-  locationDeviationMeters: string | number;
+  locationMismatch: boolean;
+  locationDeviationMeters: string | number | null;
   evidenceStatus: string;
   verificationStatus?: string;
   verificationNotes?: string;
   verifiedAt?: string;
   auditorName?: string;
   itemName: string;
-  quantity: string | number;
+  quantity: number | null;
   createdAt: string;
+}
+
+export function auditValues(row: SpiAuditReportRow) {
+  const meters = row.validGps && row.locationDeviationMeters != null
+    ? Number(row.locationDeviationMeters) : NaN;
+  const anomaly = !row.validGps ? "GPS TIDAK VALID" : row.isCrossDistrict ? "LINTAS WILAYAH"
+    : row.locationMismatch ? "DEVIASI TINGGI" : "TANPA ANOMALI";
+  return {
+    anomaly,
+    district: row.validGps && row.detectedDistrict || "-",
+    deviation: Number.isFinite(meters) ? meters.toFixed(2) : "-",
+    status: row.verificationStatus || row.evidenceStatus,
+    date: row.verifiedAt ? new Date(row.verifiedAt).toLocaleDateString("id-ID", { timeZone: "Asia/Makassar" }) : "-",
+  };
+}
+
+export function auditExportRow(row: SpiAuditReportRow, index: number) {
+  const values = auditValues(row);
+  return [
+    index + 1, row.referenceNo, row.branchName, values.district, row.itemName,
+    row.quantity ?? "-", values.anomaly, values.deviation, values.status,
+    row.verificationNotes || "-", values.date, row.auditorName || "-",
+  ];
 }
 
 export function exportLaporanAuditSpiExcel(
@@ -32,7 +57,7 @@ export function exportLaporanAuditSpiExcel(
 
   rows.push([
     "NO",
-    "NO. SPK",
+    "NO. SURAT JALAN",
     "CABANG ASAL",
     "KECAMATAN FISIK (GPS)",
     "NAMA AKSESORIS",
@@ -45,32 +70,7 @@ export function exportLaporanAuditSpiExcel(
     "AUDITOR",
   ]);
 
-  data.forEach((row, index) => {
-    let anomalyStatus = "ZONA VALID";
-    if (row.isCrossDistrict) anomalyStatus = "LINTAS WILAYAH";
-    else if (row.locationDeviationMeters && parseFloat(String(row.locationDeviationMeters)) > 50) {
-      anomalyStatus = "DEVIASI TINGGI";
-    }
-
-    const tglAudit = row.verifiedAt
-      ? new Date(row.verifiedAt).toLocaleDateString("id-ID")
-      : "-";
-
-    rows.push([
-      index + 1,
-      row.referenceNo,
-      row.branchName,
-      row.detectedDistrict || "-",
-      row.itemName,
-      row.quantity,
-      anomalyStatus,
-      row.locationDeviationMeters ? parseFloat(String(row.locationDeviationMeters)).toFixed(2) : "-",
-      row.verificationStatus || row.evidenceStatus || "PENDING",
-      row.verificationNotes || "-",
-      tglAudit,
-      row.auditorName || "-",
-    ]);
-  });
+  data.forEach((row, index) => rows.push(auditExportRow(row, index)));
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
 

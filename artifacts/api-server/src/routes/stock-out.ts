@@ -7,8 +7,6 @@ import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 import { StockService } from "../lib/stock-service";
 
-const SLA_DAYS = 7;
-
 const router: IRouter = Router();
 
 // ─── LIST ───
@@ -153,7 +151,6 @@ router.post("/stock-out", requireAuth, requireRole("ADMIN", "GUDANG"), async (re
     const hasTracked = txItems.some(i => i.trackingType === "TRACKED");
     await db.transaction(async (tx) => {
       const releasedAt = new Date();
-      const slaDeadline = new Date(releasedAt.getTime() + SLA_DAYS * 24 * 60 * 60 * 1000);
 
       // Generate official QR token for shipment verification
       const qrToken = crypto.randomUUID();
@@ -172,8 +169,6 @@ router.post("/stock-out", requireAuth, requireRole("ADMIN", "GUDANG"), async (re
               transactionItemId: item.id,
               branchId: header.destinationBranchId,
               status: "MENUNGGU_DITERIMA",
-              slaStartAt: releasedAt,
-              slaDeadlineAt: slaDeadline,
             }).returning();
 
             await tx.insert(materialTrackingEventsTable).values({
@@ -426,7 +421,6 @@ router.post("/stock-out/:id/finalize", requireAuth, requireRole("ADMIN", "GUDANG
   try {
     await db.transaction(async (tx) => {
       const releasedAt = new Date();
-      const slaDeadline = new Date(releasedAt.getTime() + SLA_DAYS * 24 * 60 * 60 * 1000);
 
       // Generate official QR token for shipment verification
       const qrToken = crypto.randomUUID();
@@ -446,8 +440,6 @@ router.post("/stock-out/:id/finalize", requireAuth, requireRole("ADMIN", "GUDANG
               transactionItemId: item.id,
               branchId: header.destinationBranchId!,
               status: "MENUNGGU_DITERIMA",
-              slaStartAt: releasedAt,
-              slaDeadlineAt: slaDeadline,
             }).returning();
 
             // Record event

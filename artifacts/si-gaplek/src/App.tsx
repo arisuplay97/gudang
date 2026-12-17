@@ -4,7 +4,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import Layout from "@/components/layout";
-import { MobileShell } from "@/components/mobile/mobile-shell";
 import { useIsMobile } from "@/hooks/use-mobile";
 import LoginPage from "@/pages/login";
 import DashboardPage from "@/pages/dashboard";
@@ -19,6 +18,7 @@ import BarangMasukPage from "@/pages/transaksi/masuk";
 import BarangKeluarPage from "@/pages/transaksi/keluar";
 import OpnamePage from "@/pages/transaksi/opname";
 import ReturPage from "@/pages/transaksi/retur";
+import AtkPage from "@/pages/transaksi/atk";
 import MutasiPage from "@/pages/transaksi/mutasi";
 import PenyesuaianPage from "@/pages/transaksi/penyesuaian";
 import LaporanStokPage from "@/pages/laporan/stok";
@@ -42,7 +42,6 @@ import AiAssistantPage from "@/pages/ai-assistant";
 import PengaturanPage from "@/pages/pengaturan";
 import GlobalSearch from "@/components/global-search";
 import ErrorBoundary from "@/components/error-boundary";
-import { MobileBranchHome } from "@/pages/cabang/mobile-branch-home";
 import { Loader2 } from "lucide-react";
 
 const queryClient = new QueryClient({
@@ -56,11 +55,6 @@ const queryClient = new QueryClient({
 
 import QuickMaterialScanPage from "@/pages/cabang/quick-material-scan";
 import PwaCabangPage from "@/pages/cabang/pwa-cabang-page";
-
-/* ── Mobile CABANG Home — displayed inside MobileShell at "/" ── */
-function MobileCabangDashboard() {
-  return <MobileBranchHome />;
-}
 
 function AppRouter() {
   const { user, loading } = useAuth();
@@ -87,18 +81,21 @@ function AppRouter() {
     );
   }
 
+  const pwaEntry = user?.role === "SPI"
+    ? <Redirect to="/spi/verifikasi?mode=pwa" replace />
+    : <PwaCabangPage />;
   return (
     <Switch>
       {/* ── Dedicated PWA Routes ── */}
-      <Route path="/pwa" component={PwaCabangPage} />
-      <Route path="/app-cabang" component={PwaCabangPage} />
+      <Route path="/pwa">{pwaEntry}</Route>
+      <Route path="/app-cabang">{pwaEntry}</Route>
 
       {/* Public quick scan routes */}
       <Route path="/scan/material" component={QuickMaterialScanPage} />
       <Route path="/cabang/quick-material" component={QuickMaterialScanPage} />
 
       {/* ── When accessed on Mobile or PWA standalone mode, the default URL "/" renders the PWA Monitoring Aksesoris ── */}
-      {isPwa && <Route path="/" component={PwaCabangPage} />}
+      {isPwa && <Route path="/">{pwaEntry}</Route>}
 
       {!user ? (
         <Switch>
@@ -127,6 +124,9 @@ function AppRouter() {
             <Route path="/transaksi/keluar" component={BarangKeluarPage} />
             <Route path="/transaksi/opname" component={OpnamePage} />
             <Route path="/transaksi/retur" component={ReturPage} />
+            <Route path="/transaksi/atk">
+              {user.role === "ADMIN" || user.role === "GUDANG" ? <AtkPage /> : <Redirect to="/dashboard" />}
+            </Route>
             <Route path="/transaksi/mutasi" component={MutasiPage} />
             <Route path="/transaksi/penyesuaian" component={PenyesuaianPage} />
 
@@ -149,12 +149,16 @@ function AppRouter() {
 
             {/* SPI Routes */}
             <Route path="/spi/dashboard" component={SpiDashboardPage} />
-            <Route path="/spi/verifikasi" component={SpiVerifikasiPage} />
+            <Route path="/spi/verifikasi">
+              {user.role === "SPI" || user.role === "ADMIN" ? <SpiVerifikasiPage /> : <Redirect to="/dashboard" />}
+            </Route>
             <Route path="/spi/gis" component={SpiGisPage} />
             <Route path="/spi/laporan-audit" component={LaporanAuditSpiPage} />
 
             {/* AI Assistant */}
-            <Route path="/ai-assistant" component={AiAssistantPage} />
+            <Route path="/ai-assistant">
+              <AiAssistantPage key={`${user.id}:${user.role}:${user.branchId}`} />
+            </Route>
 
             {/* Pengaturan & Profil */}
             <Route path="/pengaturan" component={PengaturanPage} />

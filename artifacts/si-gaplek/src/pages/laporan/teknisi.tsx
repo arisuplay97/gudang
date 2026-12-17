@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -43,6 +43,7 @@ interface EvidenceRecord {
   latitude: string | null;
   longitude: string | null;
   createdAt: string;
+  clientCaptureTime: string | null;
 }
 
 interface TechnicianReportResponse {
@@ -56,6 +57,8 @@ interface TechnicianReportResponse {
 }
 
 export default function LaporanTeknisiPage() {
+  const { user } = useAuth();
+  const scoped = user?.role === "CABANG";
   const [branchFilter, setBranchFilter] = useState<string>("all");
   const [search, setSearch] = useState<string>("");
   const [startDate, setStartDate] = useState<string>("");
@@ -64,6 +67,7 @@ export default function LaporanTeknisiPage() {
   // Fetch branches for filter
   const { data: branchesData } = useQuery<{ id: number; name: string }[] | { data: { id: number; name: string }[] }>({
     queryKey: ["branches-list"],
+    enabled: !scoped,
     queryFn: () => apiFetch<{ id: number; name: string }[]>("/api/branches"),
   });
   const branches: { id: number; name: string }[] = Array.isArray(branchesData)
@@ -77,8 +81,8 @@ export default function LaporanTeknisiPage() {
   if (startDate) queryParams.append("startDate", startDate);
   if (endDate) queryParams.append("endDate", endDate);
 
-  const { data, isLoading } = useQuery<TechnicianReportResponse>({
-    queryKey: ["report-technicians", branchFilter, search, startDate, endDate],
+  const { data, isLoading, isError } = useQuery<TechnicianReportResponse>({
+    queryKey: ["report-technicians", user?.id, user?.role, user?.branchId, branchFilter, search, startDate, endDate],
     queryFn: () => apiFetch<TechnicianReportResponse>(`/api/reports/technicians?${queryParams.toString()}`),
   });
 
@@ -88,9 +92,10 @@ export default function LaporanTeknisiPage() {
 
   const handleExportCsv = () => {
     if (leaderboard.length === 0) return;
-    const header = "No,Nama Petugas / Teknisi,Cabang,Titik Pemasangan,Total Material Terpasang (Pcs),Terverifikasi SPI\n";
+    const header = "No,Nama Petugas / Teknisi,Cabang,Titik Pemasangan,Unit Terpasang,Titik Terverifikasi SPI\n";
+    const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
     const rows = leaderboard
-      .map((t, idx) => `"${idx + 1}","${t.name}","${t.branchName}","${t.count}","${t.totalUnits}","${t.verifiedCount}"`)
+      .map((t, idx) => [idx + 1, t.name, t.branchName, t.count, t.totalUnits, t.verifiedCount].map(cell).join(","))
       .join("\n");
     const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -100,6 +105,7 @@ export default function LaporanTeknisiPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -108,24 +114,24 @@ export default function LaporanTeknisiPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Users className="w-6 h-6 text-[#5b7553]" />
+            <Users className="w-6 h-6 text-primary" />
             Laporan Produktivitas Teknisi
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">
-            Audit rekap pekerjaan pemasangan material di lapangan berdasarkan nama petugas pelaksana.
+            Rekap menghitung unit terpasang yang menunggu atau sudah diverifikasi SPI. Bukti batal dan ditolak hanya muncul di riwayat.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={handleExportCsv} className="gap-2 shrink-0">
+        <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!leaderboard.length} className="gap-2 shrink-0">
           <Download className="w-4 h-4" />
           Export CSV
         </Button>
       </div>
 
-      {/* Summary KPI Cards */}
+      {isError && <p role="alert" className="text-sm text-destructive">Gagal memuat laporan teknisi. Coba muat ulang.</p>}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="bg-card shadow-[var(--surface-shadow)]">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#5b7553]/10 flex items-center justify-center text-[#5b7553] shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
               <Users className="w-5 h-5" />
             </div>
             <div>
@@ -141,7 +147,7 @@ export default function LaporanTeknisiPage() {
               <Wrench className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground font-medium">Titik Pemasangan Selesai</p>
+              <p className="text-xs text-muted-foreground font-medium">Titik Pemasangan</p>
               <p className="text-2xl font-bold text-foreground mt-0.5">{summary.totalInstallations}</p>
             </div>
           </CardContent>
@@ -174,7 +180,7 @@ export default function LaporanTeknisiPage() {
               />
             </div>
 
-            <Select value={branchFilter} onValueChange={setBranchFilter}>
+            {scoped ? <Input readOnly aria-label="Cabang" value={user?.branchName || "Cabang saya"} className="h-9 text-xs" /> : <Select value={branchFilter} onValueChange={setBranchFilter}>
               <SelectTrigger className="text-xs h-9">
                 <SelectValue placeholder="Semua Cabang" />
               </SelectTrigger>
@@ -186,7 +192,7 @@ export default function LaporanTeknisiPage() {
                   </SelectItem>
                 ))}
               </SelectContent>
-            </Select>
+            </Select>}
 
             <Input
               type="date"
@@ -254,7 +260,7 @@ export default function LaporanTeknisiPage() {
                         <TableCell className="text-center font-mono text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="font-medium text-foreground">
                           <div className="flex items-center gap-2">
-                            <div className="w-6 h-6 rounded-full bg-[#5b7553]/15 text-[#5b7553] font-bold text-[10px] flex items-center justify-center">
+                            <div className="w-6 h-6 rounded-full bg-primary/15 text-primary font-bold text-[10px] flex items-center justify-center">
                               {tech.name.charAt(0).toUpperCase()}
                             </div>
                             {tech.name}
@@ -268,7 +274,7 @@ export default function LaporanTeknisiPage() {
                         </TableCell>
                         <TableCell className="text-center font-semibold">{tech.count} titik</TableCell>
                         <TableCell className="text-center font-bold text-foreground">
-                          {tech.totalUnits} <span className="font-normal text-muted-foreground text-[10px]">pcs</span>
+                          {tech.totalUnits} <span className="font-normal text-muted-foreground text-[10px]">unit</span>
                         </TableCell>
                         <TableCell className="text-center">
                           <Badge variant="outline" className="border-emerald-300 text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 text-[10px]">
@@ -320,7 +326,7 @@ export default function LaporanTeknisiPage() {
                       <TableRow key={rec.id} className="text-xs hover:bg-muted/20">
                         <TableCell className="text-center font-mono text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="text-muted-foreground whitespace-nowrap">
-                          {formatDate(rec.createdAt)}
+                          {new Date(rec.clientCaptureTime || rec.createdAt).toLocaleDateString("id-ID", { timeZone: "Asia/Makassar" })}
                         </TableCell>
                         <TableCell className="font-mono font-medium text-foreground">
                           {rec.referenceNo || "-"}
@@ -333,7 +339,7 @@ export default function LaporanTeknisiPage() {
                           <div className="text-[10px] font-mono text-muted-foreground">{rec.itemCode || ""}</div>
                         </TableCell>
                         <TableCell className="text-center font-semibold">
-                          {rec.quantity || 1}
+                          {rec.quantity ?? "—"}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
                           {rec.branchName || "-"}
@@ -343,9 +349,11 @@ export default function LaporanTeknisiPage() {
                             <Badge className="bg-emerald-600 text-white text-[10px]">Terverifikasi</Badge>
                           ) : rec.status === "DITOLAK" ? (
                             <Badge variant="destructive" className="text-[10px]">Ditolak</Badge>
+                          ) : rec.status === "DIBATALKAN" ? (
+                            <Badge variant="secondary" className="text-[10px]">Dibatalkan</Badge>
                           ) : (
                             <Badge variant="outline" className="text-amber-700 border-amber-300 bg-amber-50 dark:bg-amber-950/30 text-[10px]">
-                              Pending
+                              Menunggu SPI
                             </Badge>
                           )}
                         </TableCell>

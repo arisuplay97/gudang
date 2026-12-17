@@ -208,7 +208,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
                 onClick={handleExportExcel}
                 size="sm"
                 disabled={!filteredEntries.length}
-                className="gap-1.5 text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+                className="gap-1.5 text-xs"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 Export Excel

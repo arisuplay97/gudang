@@ -1,11 +1,12 @@
-import { Fragment, useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
+import { useTheme } from "next-themes";
+import { ThemeToggle } from "./theme-toggle";
 import { useAuth } from "@/lib/auth-context";
 import { roleLabel } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
   Tooltip,
   TooltipContent,
@@ -28,88 +29,36 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import {
-  LayoutDashboard,
-  Package,
-  PackagePlus,
-  PackageMinus,
-  ArrowLeftRight,
-  ClipboardList,
-  BarChart3,
-  Users,
   Settings,
   ChevronDown,
-  Menu,
+  ChevronsUpDown,
+  Ellipsis,
   LogOut,
-  Warehouse,
-  Tags,
   Building2,
-  Ruler,
-  Truck,
-  MapPin,
-  ScanBarcode,
-  FileSpreadsheet,
-  ScrollText,
-  ChevronRight,
-  PanelLeftClose,
+  PanelLeft,
   PanelLeftOpen,
-  RotateCcw,
   Sun,
   Moon,
   Search,
-  Bell,
   User,
   Keyboard,
-  ShieldCheck,
-  AlertTriangle,
-  Timer,
-  Layers,
-  Activity,
-  Archive,
-  BookOpen,
-  Wrench,
-  Sparkles,
-  Smartphone,
   UserCog,
 } from "lucide-react";
-import {
-  ArrowUUpLeft,
-  Buildings,
-  ChartBar,
-  ChartPieSlice,
-  ClipboardText,
-  ClockCounterClockwise,
-  Coins,
-  MapTrifold,
-  Path,
-  Package as PhPackage,
-  Ruler as PhRuler,
-  Truck as PhTruck,
-  Wrench as PhWrench,
-  Pipe,
-  QrCode,
-  Receipt,
-  SealCheck,
-  Sparkle,
-  SquaresFour,
-  Stack,
-  Tag,
-  UserGear,
-  UserList,
-  UsersThree,
-  type Icon as PhosphorIcon,
-} from "@phosphor-icons/react";
+import { Buildings, ChartPieSlice, Package as PhPackage } from "@phosphor-icons/react";
+import { sidebarIcons } from "./sidebar-icons";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth-context";
 import NotificationCenter from "@/components/notification-center";
 import { FloatingBottomDock } from "@/components/mobile/floating-bottom-dock";
+import { percent, useDashboardData } from "@/components/dashboard/data";
 
 /* ── Navigation Types & Config ── */
 interface NavItem {
   label: string;
   href: string;
-  icon: PhosphorIcon;
+  icon: keyof typeof sidebarIcons;
   roles: Role[];
-  badge?: string;
+  counter?: string;
 }
 
 interface NavSection {
@@ -119,96 +68,78 @@ interface NavSection {
 
 const NAV_SECTIONS: NavSection[] = [
   {
-    title: "DASHBOARD",
+    title: "Beranda",
     items: [
       {
-        label: "Dashboard Utama",
+        label: "Beranda",
         href: "/",
-        icon: SquaresFour,
+        icon: "home",
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
+      { label: "Tanya Tiara", href: "/ai-assistant", icon: "tiara", roles: ["ADMIN"] },
     ],
   },
   {
-    title: "MASTER",
+    title: "Material",
     items: [
-      { label: "Material", href: "/master/barang", icon: PhPackage, roles: ["ADMIN", "GUDANG"] },
-      { label: "Kategori", href: "/master/kategori", icon: Tag, roles: ["ADMIN", "GUDANG"] },
-      { label: "Satuan", href: "/master/satuan", icon: PhRuler, roles: ["ADMIN", "GUDANG"] },
-      { label: "Cabang", href: "/master/gudang", icon: Buildings, roles: ["ADMIN"] },
-    ],
-  },
-  {
-    title: "INVENTARIS CABANG",
-    items: [
+      { label: "Material", href: "/master/barang", icon: "material", counter: "items", roles: ["ADMIN", "GUDANG"] },
+      { label: "Kategori", href: "/master/kategori", icon: "categories", counter: "categories", roles: ["ADMIN", "GUDANG"] },
+      { label: "Satuan", href: "/master/satuan", icon: "unit", roles: ["ADMIN", "GUDANG"] },
+      { label: "Cabang", href: "/master/gudang", icon: "branches", counter: "branches", roles: ["ADMIN"] },
+      { label: "Bidang", href: "/master/departemen", icon: "departments", roles: ["ADMIN", "GUDANG"] },
       {
         label: "Sisa Stok Cabang",
         href: "/cabang/stok-material",
-        icon: Stack,
+        icon: "stock",
+        counter: "stock",
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
+      { label: "Pelacakan Material", href: "/cabang/tracking", icon: "tracking", counter: "tracking", roles: ["ADMIN", "GUDANG", "CABANG"] },
     ],
   },
   {
-    title: "TRANSAKSI",
+    title: "Transaksi",
     items: [
-      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: PhTruck, roles: ["ADMIN", "GUDANG"] },
-      { label: "Penerimaan (Scan QR)", href: "/cabang/receive", icon: QrCode, roles: ["ADMIN", "CABANG"] },
-      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: PhWrench, roles: ["ADMIN", "CABANG"] },
-      { label: "Retur Material", href: "/transaksi/retur", icon: ArrowUUpLeft, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: "outgoing", roles: ["ADMIN", "GUDANG"] },
+      { label: "Terima Kiriman", href: "/cabang/receive", icon: "receive", counter: "inTransit", roles: ["ADMIN", "CABANG"] },
+      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: "install", roles: ["ADMIN", "CABANG"] },
+      { label: "Retur Material", href: "/transaksi/retur", icon: "returns", roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Penerimaan ATK", href: "/transaksi/atk", icon: "atk", roles: ["ADMIN", "GUDANG"] },
     ],
   },
   {
-    title: "TRACKING",
+    title: "Audit SPI",
     items: [
-      { label: "Material Tracking", href: "/cabang/tracking", icon: Path, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Dashboard Audit", href: "/spi/dashboard", icon: "overview", roles: ["ADMIN"] },
+      { label: "Verifikasi", href: "/spi/verifikasi", icon: "verification", counter: "pending", roles: ["ADMIN", "SPI"] },
+      { label: "Peta Material", href: "/spi/gis", icon: "map", roles: ["ADMIN", "SPI"] },
+      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: "inspection", roles: ["ADMIN", "SPI"] },
     ],
   },
   {
-    title: "AUDIT / SPI",
+    title: "Laporan",
     items: [
-      { label: "Dashboard Audit", href: "/spi/dashboard", icon: ChartPieSlice, roles: ["ADMIN", "SPI"] },
-      { label: "Verifikasi", href: "/spi/verifikasi", icon: SealCheck, roles: ["ADMIN", "SPI"] },
-      { label: "Peta Material", href: "/spi/gis", icon: MapTrifold, roles: ["ADMIN", "SPI"] },
-      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: ClipboardText, roles: ["ADMIN", "SPI"] },
+      { label: "Stok Cabang", href: "/laporan/stok", icon: "stockReport", roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: "technicians", roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Transaksi", href: "/laporan/transaksi", icon: "transactions", roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: "accessories", roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: "value", roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Audit Log", href: "/laporan/log", icon: "log", roles: ["ADMIN", "SPI"] },
     ],
   },
   {
-    title: "LAPORAN",
+    title: "Akun",
     items: [
-      { label: "Stok Cabang", href: "/laporan/stok", icon: ChartBar, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: UsersThree, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Transaksi", href: "/laporan/transaksi", icon: Receipt, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: Pipe, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: Coins, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Audit Log", href: "/laporan/log", icon: ClockCounterClockwise, roles: ["ADMIN", "SPI"] },
-    ],
-  },
-  {
-    title: "LAINNYA",
-    items: [
-      {
-        label: "Tiara Assistant",
-        href: "/ai-assistant",
-        icon: Sparkle,
-        roles: ["ADMIN"],
-        badge: "AI",
-      },
       {
         label: "Pengguna",
         href: "/pengguna",
-        icon: UserList,
+        icon: "users",
         roles: ["ADMIN"],
       },
-    ],
-  },
-  {
-    title: "AKUN",
-    items: [
       {
         label: "Pengaturan Akun",
         href: "/pengaturan?tab=profil",
-        icon: UserGear,
+        icon: "settings",
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -231,6 +162,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/transaksi/keluar": "Distribusi",
   "/transaksi/opname": "Stock Opname",
   "/transaksi/retur": "Retur",
+  "/transaksi/atk": "Penerimaan ATK",
   "/transaksi/mutasi": "Mutasi Stok",
   "/transaksi/penyesuaian": "Penyesuaian",
   "/cabang/dashboard": "Dashboard Cabang",
@@ -266,11 +198,11 @@ const ROUTE_GROUPS: Record<string, string> = {
 function NavLink({
   item,
   collapsed = false,
-  onNavigate,
+  count,
 }: {
   item: NavItem;
   collapsed?: boolean;
-  onNavigate?: () => void;
+  count?: number;
 }) {
   const [location, navigate] = useLocation();
   const { user } = useAuth();
@@ -278,41 +210,29 @@ function NavLink({
   if (!user || !item.roles.includes(user.role)) return null;
 
   const hrefPath = item.href.split("?")[0];
-  const isActive = hrefPath === "/" ? location === "/" : location === hrefPath || location.startsWith(`${hrefPath}/`);
+  const isActive = hrefPath === "/"
+    ? location === "/" || location === "/dashboard" || location === "/cabang/dashboard" || (user.role === "SPI" && location === "/spi/dashboard")
+    : location === hrefPath || location.startsWith(`${hrefPath}/`);
+  const shortcut = hrefPath === "/" || hrefPath === "/ai-assistant";
 
   const linkContent = (
     <button
       type="button"
       aria-current={isActive ? "page" : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        navigate(item.href);
-        onNavigate?.();
-      }}
+      aria-label={item.label}
+      onClick={() => navigate(item.href)}
       className={cn(
-        "group relative flex w-full items-center gap-3 rounded-[10px] text-[13.5px] transition-colors duration-150 select-none",
-        collapsed ? "h-10 justify-center" : "h-9 px-2.5",
+        "group flex min-w-0 items-center gap-2.5 rounded-lg text-[13.5px] tracking-[-0.015em] transition-colors select-none",
+        collapsed ? "h-10 w-full justify-center" : "h-9 w-full px-2.5",
+        shortcut && !collapsed && "w-auto gap-1.5 rounded-full px-2.5 text-[13px]",
         isActive
-          ? "bg-primary/[0.09] font-semibold text-primary dark:bg-primary/[0.16]"
-          : "font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          ? "bg-black/[.05] font-medium text-zinc-950 dark:bg-white/10 dark:text-zinc-50"
+          : "text-zinc-800 hover:bg-black/[.035] dark:text-zinc-200 dark:hover:bg-white/5"
       )}
     >
-      {isActive && !collapsed && (
-        <span className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
-      )}
-      <item.icon
-        weight={isActive ? "fill" : "duotone"}
-        className={cn(
-          "h-[19px] w-[19px] shrink-0 transition-colors",
-          isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-        )}
-      />
-      {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
-      {item.badge && !collapsed && (
-        <span className="ml-auto rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-          {item.badge}
-        </span>
-      )}
+      {sidebarIcons[item.icon]}
+      {!collapsed && <span className="truncate text-left">{item.label}</span>}
+      {!collapsed && count != null && <span className="ml-auto text-[12px] font-normal tabular-nums text-zinc-500 dark:text-zinc-400">{count.toLocaleString("id-ID")}</span>}
     </button>
   );
 
@@ -336,26 +256,18 @@ function NavLink({
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const [location, navigate] = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const { data: totals } = useDashboardData<Record<string, number>>("dashboard/navigation");
+  const verified = (user?.role === "ADMIN" || user?.role === "SPI") && totals?.trackedUnits && totals.verified != null
+    ? percent(totals.verified, totals.trackedUnits)
+    : null;
+  const isDashboard = ["/", "/dashboard", "/cabang/dashboard", "/spi/dashboard", "/transaksi/atk"].includes(location);
+  const content = useRef<HTMLElement>(null);
+  useEffect(() => { content.current?.scrollTo(0, 0); }, [location]);
 
-  const [isDark, setIsDark] = useState(() => {
-    if (typeof window !== "undefined") {
-      return document.documentElement.classList.contains("dark") ||
-        localStorage.getItem("theme") === "dark";
-    }
-    return false;
-  });
-
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
-    }
-  }, [isDark]);
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
 
   const initials = (user?.fullName ?? "")
     .split(" ")
@@ -399,148 +311,153 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   if (!user) return null;
 
-  /* ── Sidebar content ── */
-  const SidebarContent = ({ isCollapsed }: { isCollapsed: boolean }) => (
-    <div className="flex h-full flex-col">
-      <div className={cn("flex items-center", isCollapsed ? "flex-col gap-2 px-2 pb-2 pt-4" : "gap-2.5 px-4 pb-3 pt-4")}>
+  const sidebar = (
+    <div className="flex h-full flex-col border-r border-black/[.065] bg-[#fafafa] dark:border-white/10 dark:bg-card" style={{ fontFamily: '"Inter Dashboard", var(--app-font-sans)' }}>
+      <div className={cn("flex items-center pt-3.5 pb-3", collapsed ? "flex-col gap-2" : "gap-0.5 px-4")}>
         <img
           src="/logo-perumdam.png"
           alt="Logo Perumdam Tirta Ardhia Rinjani"
-          className="h-9 w-9 shrink-0 object-contain"
+          className="size-8 shrink-0 object-contain"
         />
-        {!isCollapsed && (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13.5px] font-bold leading-tight tracking-[-0.01em] text-foreground">Monitoring Aksesoris</p>
-            <p className="truncate text-[11px] text-muted-foreground">Perumdam Tirta Ardhia Rinjani</p>
-          </div>
+        {!collapsed && (
+          <DropdownMenu>
+            <DropdownMenuTrigger className="ml-1.5 flex flex-1 items-center gap-1 text-[16px] font-semibold tracking-tight" aria-label="Pilih dashboard">
+              Aksesoris <ChevronsUpDown size={14} className="text-zinc-500" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>Perumdam Tirta Ardhia Rinjani</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {["ADMIN", "GUDANG"].includes(user.role) && <DropdownMenuItem onSelect={() => navigate("/dashboard")}><PhPackage />Dashboard gudang</DropdownMenuItem>}
+              {["ADMIN", "CABANG"].includes(user.role) && <DropdownMenuItem onSelect={() => navigate("/cabang/dashboard")}><Buildings />Dashboard cabang</DropdownMenuItem>}
+              {["ADMIN", "SPI"].includes(user.role) && <DropdownMenuItem onSelect={() => navigate("/spi/dashboard")}><ChartPieSlice />Dashboard SPI</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => navigate("/pengaturan?tab=profil")}><UserCog />Pengaturan akun</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
+        <NotificationCenter compact />
+        <button
+          type="button"
+          className="grid size-8 place-items-center rounded-lg text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
+          aria-label="Pencarian"
+          onClick={() => window.dispatchEvent(new CustomEvent("open-command-palette"))}
+        >
+          <Search size={17} />
+        </button>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               type="button"
-              onClick={() => setCollapsed(!isCollapsed)}
-              aria-label={isCollapsed ? "Perbesar sidebar" : "Kecilkan sidebar"}
-              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:flex"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? "Perbesar sidebar" : "Kecilkan sidebar"}
+              className="grid size-8 place-items-center rounded-lg text-zinc-600 hover:bg-black/5 dark:text-zinc-300 dark:hover:bg-white/10"
             >
-              {isCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeft size={17} />}
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={8}>
-            {isCollapsed ? "Perbesar Sidebar" : "Kecilkan Sidebar"}
+            {collapsed ? "Perbesar Sidebar" : "Kecilkan Sidebar"}
           </TooltipContent>
         </Tooltip>
       </div>
 
-      <nav className={cn("flex-1 space-y-4 overflow-y-auto pb-3 pt-1", isCollapsed ? "px-2" : "px-3")}>
+      <nav aria-label="Menu utama" className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-2", collapsed ? "px-2" : "px-3")}>
         {NAV_SECTIONS.map((section, sIdx) => {
           const visibleItems = section.items.filter((item) => user && item.roles.includes(user.role));
           if (visibleItems.length === 0) return null;
+          const foldable = !collapsed && (section.title === "Laporan" || (section.title === "Audit SPI" && user.role === "ADMIN"));
+          const active = visibleItems.some(item => item.href === location);
+          const open = expanded[section.title] ?? active;
 
           return (
-            <div key={section.title}>
-              {!isCollapsed ? (
-                <div className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/70 select-none">
+            <div key={section.title} className={section.title === "Akun" ? "mt-auto" : undefined}>
+              {section.title === "Akun" && !collapsed && verified !== null && (
+                <button type="button" className="mb-3 flex h-10 w-full items-center gap-2 rounded-[10px] bg-card px-2.5 text-[12px] font-medium shadow-[0_0_0_1px_#0000000e,0_6px_13px_#00000008] hover:bg-zinc-50 dark:bg-white/5 dark:hover:bg-white/10"
+                  onClick={() => navigate(user.role === "SPI" ? "/spi/dashboard" : "/cabang/tracking")}>
+                  <span className="grid size-[18px] place-items-center rounded-full" style={{ background: `conic-gradient(#f65535 ${verified}%, #e5e2df 0)` }}>
+                    <span className="size-[13px] rounded-full bg-card" />
+                  </span>
+                  Terverifikasi SPI <span className="ml-auto">{verified}%</span>
+                </button>
+              )}
+              {foldable ? (
+                <button type="button" aria-expanded={open} onClick={() => setExpanded(prev => ({ ...prev, [section.title]: !open }))}
+                  className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] hover:bg-black/[.035] dark:hover:bg-white/5">
+                  {section.title === "Laporan" ? sidebarIcons.reports : sidebarIcons.audit}
+                  {section.title}
+                  <ChevronDown className={cn("ml-auto text-zinc-500", open && "rotate-180")} size={14} />
+                </button>
+              ) : !collapsed && sIdx > 1 && section.title !== "Akun" && (
+                <div className="px-2.5 pb-1.5 text-[12.5px] font-medium text-zinc-500 select-none dark:text-zinc-400">
                   {section.title}
                 </div>
-              ) : (
-                sIdx > 0 && <div className="mx-auto mb-3 h-px w-6 rounded-full bg-border" />
               )}
 
-              <div className="space-y-0.5">
+              {(!foldable || open) && <div className={cn(sIdx === 0 && !collapsed && "flex items-center gap-1", foldable && "pl-3")}>
                 {visibleItems.map((item) => (
-                  <NavLink
-                    key={item.href}
-                    item={item}
-                    collapsed={isCollapsed}
-                    onNavigate={() => setSidebarOpen(false)}
-                  />
+                  <NavLink key={item.href} item={item} collapsed={collapsed} count={item.counter ? totals?.[item.counter] : undefined} />
                 ))}
-              </div>
+              </div>}
             </div>
           );
         })}
       </nav>
 
-      {/* Kartu akun */}
-      <div className={cn("p-2", isCollapsed && "flex flex-col items-center gap-1")}>
-        <div
-          className={cn(
-            "flex items-center rounded-xl bg-muted/70",
-            isCollapsed ? "flex-col gap-1 p-1.5" : "gap-2.5 p-2"
-          )}
-        >
+      <div className={cn("shrink-0 pb-3 pt-1", collapsed ? "px-2" : "px-3")}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
           <button
             type="button"
-            onClick={() => {
-              navigate("/pengaturan?tab=profil");
-              setSidebarOpen(false);
-            }}
-            title="Pengaturan Akun"
-            className={cn(
-              "flex min-w-0 items-center gap-2.5 rounded-lg text-left transition-opacity hover:opacity-80",
-              !isCollapsed && "flex-1"
-            )}
+            aria-label={`Menu akun ${user.fullName}`}
+            className="flex w-full items-center justify-center gap-2.5 rounded-[11px] bg-black/[.045] p-2.5 text-left hover:bg-black/[.075] dark:bg-white/10 dark:hover:bg-white/15"
           >
-            <Avatar className="h-9 w-9 shrink-0">
-              <AvatarFallback className="bg-primary text-[11px] font-bold text-primary-foreground">
+            <Avatar className="size-8 shrink-0 rounded-[7px] ring-1 ring-white/80">
+              <AvatarFallback className="rounded-[7px] bg-linear-to-br from-sky-200 to-indigo-200 text-xs font-semibold text-slate-800">
                 {initials}
               </AvatarFallback>
             </Avatar>
-            {!isCollapsed && (
+            {!collapsed && (
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-semibold leading-tight text-foreground">{user.fullName}</span>
-                <span className="block truncate text-[11px] text-muted-foreground">
+                <span className="block truncate text-[13px] font-medium leading-tight">{user.fullName}</span>
+                <span className="block truncate text-[12px] text-muted-foreground">
                   {user.branchName || roleLabel(user.role)}
                 </span>
               </span>
             )}
+            {!collapsed && <Ellipsis size={17} className="text-muted-foreground" />}
           </button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={logout}
-                aria-label="Keluar"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side={isCollapsed ? "right" : "top"} sideOffset={8}>Keluar</TooltipContent>
-          </Tooltip>
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="w-56">
+            <DropdownMenuLabel>{user.fullName}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate("/pengaturan?tab=profil")}><UserCog />Pengaturan Akun</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate("/pengaturan?tab=instansi")}><Settings />Pengaturan Sistem</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setTheme(isDark ? "light" : "dark")}>
+              {isDark ? <Sun /> : <Moon />}{isDark ? "Mode Terang" : "Mode Gelap"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-rose-600" onSelect={logout}><LogOut />Keluar</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex h-dvh bg-background overflow-hidden">
       {/* Desktop sidebar: menempel penuh di tepi layar (tidak floating) */}
       <aside
         className={cn(
           "hidden shrink-0 transition-[width] duration-300 ease-in-out lg:block",
-          collapsed ? "w-[84px]" : "w-[276px]"
+          collapsed ? "w-[68px]" : "w-[268px]"
         )}
       >
-        <div className="h-full overflow-hidden bg-card">
-          <SidebarContent isCollapsed={collapsed} />
-        </div>
+        {sidebar}
       </aside>
-
-      {/* Mobile sidebar overlay (Non-Cabang) */}
-      {sidebarOpen && user.role !== "CABANG" && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px]" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 m-2 w-[272px] overflow-hidden rounded-2xl bg-card shadow-2xl">
-            <SidebarContent isCollapsed={false} />
-          </aside>
-        </div>
-      )}
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* ── TOPBAR ── */}
-        <header className="z-30 flex h-16 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-md lg:px-6">
+        <header className={cn("z-30 flex h-16 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-md lg:px-6", isDashboard && "lg:hidden")}>
           {/* Mobile Native Header ala Image 1 (Khusus Layar HP / PWA - 0% Hamburger, 0% Desktop Sidebar) */}
           <div className="flex lg:hidden items-center justify-between w-full">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -560,6 +477,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <ThemeToggle className="inline-flex" />
               <NotificationCenter />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -573,10 +491,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     <p className="text-[10px] text-muted-foreground">@{user.username} • {user.branchName || roleLabel(user.role)}</p>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setIsDark(!isDark)} className="text-xs cursor-pointer">
-                    {isDark ? <Sun className="w-3.5 h-3.5 mr-2 text-amber-500" /> : <Moon className="w-3.5 h-3.5 mr-2" />}
-                    {isDark ? "Mode Terang" : "Mode Gelap"}
-                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate("/pengaturan?tab=profil")} className="text-xs cursor-pointer">
                     <User className="w-3.5 h-3.5 mr-2" />
                     Profil Saya
@@ -592,16 +506,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Desktop Topbar (Hidden on Mobile) */}
-          <div className="hidden lg:flex items-center gap-3 w-full">
-            {/* Left: sidebar toggle + breadcrumb */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden shrink-0"
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Menu className="w-5 h-5" />
-            </Button>
+          {!isDashboard && <div className="hidden lg:flex items-center gap-3 w-full">
 
           <Breadcrumb className="hidden sm:flex">
             <BreadcrumbList>
@@ -662,9 +567,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Search className="w-5 h-5" />
           </Button>
 
-          {/* Active Notification Center */}
-          <NotificationCenter />
-
           {/* Branch badge for Cabang users */}
           {user.branchName && (
             <Badge variant="outline" className="hidden h-8 items-center gap-1.5 border-transparent bg-sky-500/10 px-3 text-xs font-semibold text-sky-700 md:flex dark:text-sky-300">
@@ -673,21 +575,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </Badge>
           )}
 
-          {/* Dark mode toggle */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="shrink-0"
-                onClick={() => setIsDark(!isDark)}
-                aria-label="Toggle dark mode"
-              >
-                {isDark ? <Sun className="w-5 h-5 text-yellow-500" /> : <Moon className="w-5 h-5" />}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{isDark ? "Mode Terang" : "Mode Gelap"}</TooltipContent>
-          </Tooltip>
+          <ThemeToggle className="inline-flex" />
 
           {/* User avatar / menu */}
           <DropdownMenu>
@@ -747,10 +635,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          </div>
+          </div>}
         </header>
 
-        <main className="flex-1 overflow-y-auto relative pb-28 sm:pb-0">
+        <main ref={content} className={cn("flex-1 overflow-y-auto relative", user.role === "SPI" ? "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0" : "pb-28 sm:pb-0", isDashboard && "bg-card")}>
           {children}
         </main>
       </div>
@@ -760,5 +648,3 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-
-

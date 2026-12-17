@@ -4,84 +4,62 @@
  * Computes alerts from existing data: overdue tracking, low stock, pending verifications, SLA warnings
  */
 import { Router, type IRouter } from "express";
-import { eq, sql, and, lt, gte } from "drizzle-orm";
+import { eq, sql, and } from "drizzle-orm";
 import {
     db,
-    itemsTable,
     materialTrackingTable,
     installationEvidenceTable,
     installationAllocationsTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
+import { loadProgress } from "../lib/installation";
 
 const router: IRouter = Router();
 
-const SLA_DAYS = 7;
-
-router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
+router.get("/notifications", requireAuth, async (req, res): Promise<void> => {
     const notifications: any[] = [];
 
     try {
-        // 1. Overdue tracking (SLA)
-        const slaDeadline = new Date();
-        slaDeadline.setDate(slaDeadline.getDate() - SLA_DAYS);
-
-        const overdueTracking = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(materialTrackingTable)
-            .where(
-                and(
-                    lt(materialTrackingTable.createdAt, slaDeadline),
-                    sql`${materialTrackingTable.status} NOT IN ('TERVERIFIKASI', 'SELESAI')`
-                )
-            );
-        const overdueCount = Number(overdueTracking[0]?.count ?? 0);
-        if (overdueCount > 0) {
+        const { userRole, branchId } = req.session;
+        const isBranch = userRole === "CABANG";
+        if (isBranch && !branchId) {
+            res.json([]);
+            return;
+        }
+        const units = await loadProgress(db, isBranch ? eq(materialTrackingTable.branchId, branchId) : undefined);
+        const timing = { overdue: 0, soon: 0, waiting: 0 };
+        for (const unit of units) {
+            if (unit.slaStatus === "OVERDUE") timing.overdue += unit.waitingQuantity;
+            else if (unit.slaStatus === "WARNING" || unit.slaStatus === "KRITIS") timing.soon += unit.waitingQuantity;
+            else timing.waiting += unit.waitingQuantity;
+        }
+        if (isBranch && timing.waiting > 0) {
+            notifications.push({
+                id: "installation-waiting", category: "Batas waktu",
+                title: `${timing.waiting} unit belum dipasang`,
+                description: "Wajib dipasang dalam 7 hari sejak diterima cabang.",
+                severity: "info", href: "/cabang/pemasangan",
+            });
+        }
+        if (timing.overdue > 0) {
             notifications.push({
                 id: "sla-overdue",
-                category: "SLA",
-                title: `${overdueCount} material overdue`,
-                description: `Melebihi SLA ${SLA_DAYS} hari`,
+                category: "Batas waktu",
+                title: `${timing.overdue} unit terlambat dipasang`,
+                description: isBranch ? "Segera pasang dan kirim bukti. Sudah lebih dari 7 hari sejak diterima." : "Pelacakan belum selesai saat batas waktu terlewati.",
                 severity: "critical",
-                href: "/cabang/tracking",
+                href: isBranch ? "/cabang/pemasangan" : "/cabang/tracking",
             });
         }
 
-        // 2. SLA Warning (approaching deadline, 1-2 days left)
-        const warningStart = new Date();
-        warningStart.setDate(warningStart.getDate() - (SLA_DAYS - 2));
-        const warningTracking = await db
-            .select({ count: sql<number>`count(*)` })
-            .from(materialTrackingTable)
-            .where(
-                and(
-                    lt(materialTrackingTable.createdAt, warningStart),
-                    gte(materialTrackingTable.createdAt, slaDeadline),
-                    sql`${materialTrackingTable.status} NOT IN ('TERVERIFIKASI', 'SELESAI')`
-                )
-            );
-        const warningCount = Number(warningTracking[0]?.count ?? 0);
-        if (warningCount > 0) {
+        if (timing.soon > 0) {
             notifications.push({
                 id: "sla-warning",
-                category: "SLA",
-                title: `${warningCount} SLA warning`,
-                description: "Mendekati deadline SLA",
+                category: "Batas waktu",
+                title: `${timing.soon} unit mendekati batas pemasangan`,
+                description: isBranch ? "Sisa waktu pemasangan paling lama 2 hari." : "Batas pelacakan tersisa paling lama 2 hari.",
                 severity: "warning",
-                href: "/cabang/tracking",
-            });
-        }
-
-        // 3. Low stock / critical stock from stock balances
-        const lowStockCount = 0;
-        if (lowStockCount > 0) {
-            notifications.push({
-                id: "stock-low",
-                category: "STOCK",
-                title: `${lowStockCount} stok menipis`,
-                description: "Di bawah batas minimum",
-                severity: "warning",
-                href: "/laporan/stok",
+                href: isBranch ? "/cabang/pemasangan" : "/cabang/tracking",
             });
         }
 
@@ -91,8 +69,8 @@ router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
             sql`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty} > 0`,
         ];
         // Cabang hanya melihat kewajiban retur cabangnya sendiri.
-        if (_req.session?.userRole === "CABANG" && _req.session?.branchId) {
-            retConds.push(sql`${installationAllocationsTable.trackingId} IN (SELECT id FROM material_tracking WHERE branch_id = ${Number(_req.session.branchId)})`);
+        if (isBranch) {
+            retConds.push(sql`${installationAllocationsTable.trackingId} IN (SELECT id FROM material_tracking WHERE branch_id = ${branchId})`);
         }
         const obligations = await db
             .select({
@@ -104,18 +82,28 @@ router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
         const nowMs = Date.now();
         let overdueUnits = 0;
         let soonUnits = 0;
+        let remainingUnits = 0;
         for (const o of obligations) {
             const due = o.dueAt ? new Date(o.dueAt as any).getTime() : null;
-            if (due === null) continue;
+            if (due === null) { remainingUnits += Number(o.qty); continue; }
             const daysLeft = Math.ceil((due - nowMs) / 86_400_000);
-            if (daysLeft < 0) overdueUnits += Number(o.qty);
+            if (due < nowMs) overdueUnits += Number(o.qty);
             else if (daysLeft <= 2) soonUnits += Number(o.qty);
+            else remainingUnits += Number(o.qty);
+        }
+        if (isBranch && remainingUnits > 0) {
+            notifications.push({
+                id: "return-waiting", category: "RETUR",
+                title: `${remainingUnits} unit wajib diretur`,
+                description: "Kembalikan ke gudang dalam 7 hari setelah verifikasi SPI.",
+                severity: "info", href: "/transaksi/retur",
+            });
         }
         if (overdueUnits > 0) {
             notifications.push({
                 id: "return-overdue",
                 category: "RETUR",
-                title: `${overdueUnits} unit retur lewat SLA`,
+                title: `${overdueUnits} unit terlambat dikembalikan`,
                 description: "Selisih pemasangan melewati batas 7 hari — wajib dikembalikan ke gudang",
                 severity: "critical",
                 href: "/transaksi/retur",
@@ -126,13 +114,16 @@ router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
                 id: "return-due-soon",
                 category: "RETUR",
                 title: `${soonUnits} unit wajib diretur segera`,
-                description: "Selisih pemasangan mendekati batas SLA 7 hari",
+                description: "Kembalikan sisa material ke gudang dalam 2 hari atau kurang.",
                 severity: "warning",
                 href: "/transaksi/retur",
             });
         }
 
-        // 5. Pending verifications
+        if (userRole !== "ADMIN" && userRole !== "SPI") {
+            res.json(notifications);
+            return;
+        }
         const pendingVerif = await db
             .select({ count: sql<number>`count(*)` })
             .from(installationEvidenceTable)
@@ -143,7 +134,7 @@ router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
                 id: "verif-pending",
                 category: "VERIFIKASI",
                 title: `${pendingCount} menunggu verifikasi`,
-                description: "Evidence pemasangan menunggu pemeriksaan",
+                description: "Bukti pemasangan menunggu pemeriksaan SPI.",
                 severity: "info",
                 href: "/spi/verifikasi",
             });

@@ -62,21 +62,12 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import { createRoot } from "react-dom/client";
-import { flushSync } from "react-dom";
-import {
-  Cube as PhCube,
-  Gauge as PhGauge,
-  Nut as PhNut,
-  Pipe as PhPipe,
-  SteeringWheel as PhSteeringWheel,
-  type Icon as PhosphorIcon,
-} from "@phosphor-icons/react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { toast } from "sonner";
+import { CATEGORY_CONFIG, getAccessoryCategory, groupByLocation, markerColor, markerUnits, type AccessoryCategory } from "@/lib/gis-categories";
+import { evidenceLocation } from "@/lib/evidence-location";
 
-/* ─── Clean GIS Map & Marker Overrides (No Leaflet Watermark, Clean White Tooltips) ─── */
 const GIS_CARTOGRAPHY_CSS = `
 .gis-vector-node {
   background: transparent !important;
@@ -84,9 +75,6 @@ const GIS_CARTOGRAPHY_CSS = `
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-}
-.leaflet-control-attribution {
-  display: none !important;
 }
 .leaflet-container {
   font-family: inherit;
@@ -102,62 +90,32 @@ const GIS_CARTOGRAPHY_CSS = `
 }
 .gis-pin {
   position: relative;
-  width: 38px;
-  height: 46px;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 0 0 1.5px white, 0 1px 4px #13213365;
+}
+.gis-vector-node .gis-pin {
   cursor: pointer;
-  pointer-events: auto;
-  transform-origin: 50% 100%;
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
-  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.3)) drop-shadow(0 7px 9px rgba(15, 23, 42, 0.26));
+  transition: box-shadow 140ms;
 }
-.gis-pin:hover { transform: translateY(-2px) scale(1.08); }
-.gis-pin.is-selected { transform: scale(1.24); }
-/* Leaflet memberi z-index 200 ke semua svg di dalam pane; netralkan agar glyph tampil di atas badan pin. */
-.leaflet-pane .gis-pin svg { z-index: auto; }
-.gis-pin-body { position: absolute; inset: 0; display: block; }
-.gis-pin-core {
-  position: absolute;
-  top: 4px;
-  left: 4.5px;
-  width: 29px;
-  height: 29px;
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  z-index: 1;
-  background: linear-gradient(150deg, color-mix(in srgb, var(--pin) 78%, #fff) 0%, var(--pin) 46%, var(--pin-dark) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -3px 5px rgba(15, 23, 42, 0.16);
-}
-.gis-pin-core svg { width: 17px; height: 17px; display: block; }
-.gis-pin-halo {
-  position: absolute;
-  left: 50%;
-  bottom: -9px;
-  width: 30px;
-  height: 18px;
-  margin-left: -15px;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--pin) 55%, transparent);
-  animation: gis-pin-halo 1.8s ease-out infinite;
-}
-@keyframes gis-pin-halo {
-  0% { transform: scale(0.35); opacity: 0.85; }
-  100% { transform: scale(1.7); opacity: 0; }
+.gis-vector-node:hover .gis-pin, .gis-pin.is-selected {
+  box-shadow: 0 0 0 2px white, 0 0 0 7px color-mix(in srgb,var(--halo) 32%,transparent);
 }
 .gis-pin-badge {
   position: absolute;
-  top: -5px;
-  right: -6px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  top: -8px;
+  left: 8px;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
   border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
   line-height: 1;
   color: #fff;
@@ -167,7 +125,7 @@ const GIS_CARTOGRAPHY_CSS = `
 }
 .gis-pin-badge.is-alert { background: #e11d48; }
 @media (prefers-reduced-motion: reduce) {
-  .gis-pin, .gis-pin-halo { transition: none; animation: none; }
+  .gis-pin { transition: none; }
 }
 .leaflet-tooltip-top:before {
   border-top-color: rgba(255, 255, 255, 0.98) !important;
@@ -175,86 +133,6 @@ const GIS_CARTOGRAPHY_CSS = `
 `;
 
 /* ─── Types ─── */
-export type AccessoryCategory = "valve" | "pipa" | "meter" | "fitting" | "other";
-
-export function getAccessoryCategory(
-  categoryName?: string | null,
-  itemName?: string | null
-): AccessoryCategory {
-  const cat = (categoryName || "").toLowerCase();
-  const name = (itemName || "").toLowerCase();
-
-  const nameHas = (...words: string[]) => words.some((w) => name.includes(w));
-
-  if (cat.includes("valve") || nameHas("valve", "kran", "katup")) return "valve";
-
-  // Nama material lebih spesifik daripada kategori gabungan seperti "Pipa & Fitting".
-  if (nameHas("tee", "elbow", "bend", "reducer", "clamp", "saddle", "socket", "flange", "dop", "nipple")) {
-    return "fitting";
-  }
-  if (nameHas("pipa", "hdpe", "pvc", "gipt")) return "pipa";
-  if (nameHas("meter air", "water meter", "flow meter")) return "meter";
-
-  if (cat.includes("aksesoris") || cat.includes("fitting")) return "fitting";
-  if (cat.includes("pipa")) return "pipa";
-  if (cat.includes("meter") || cat.includes("alat ukur") || nameHas("meter")) return "meter";
-
-  return "other";
-}
-
-export const CATEGORY_CONFIG: Record<
-  AccessoryCategory,
-  {
-    label: string;
-    shortLabel: string;
-    color: string;
-    borderHex: string;
-    badgeClass: string;
-    Icon: PhosphorIcon;
-  }
-> = {
-  valve: {
-    label: "Gate Valve & Valve",
-    shortLabel: "Gate Valve",
-    color: "#2563eb",
-    borderHex: "#1d4ed8",
-    badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
-    Icon: PhSteeringWheel,
-  },
-  pipa: {
-    label: "Pipa (HDPE / PVC)",
-    shortLabel: "Pipa",
-    color: "#059669",
-    borderHex: "#047857",
-    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    Icon: PhPipe,
-  },
-  meter: {
-    label: "Meter Air",
-    shortLabel: "Meter Air",
-    color: "#d97706",
-    borderHex: "#b45309",
-    badgeClass: "bg-amber-50 text-amber-700 border-amber-200",
-    Icon: PhGauge,
-  },
-  fitting: {
-    label: "Aksesoris & Fitting",
-    shortLabel: "Aksesoris Pipa",
-    color: "#7c3aed",
-    borderHex: "#6d28d9",
-    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
-    Icon: PhNut,
-  },
-  other: {
-    label: "Material Lainnya",
-    shortLabel: "Lainnya",
-    color: "#0284c7",
-    borderHex: "#0369a1",
-    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
-    Icon: PhCube,
-  },
-};
-
 interface GeoFeature {
   type: "Feature";
   geometry: { type: "Point"; coordinates: [number, number] }; // [lon, lat]
@@ -400,66 +278,40 @@ const BASEMAP_CONFIGS: Record<
   },
 };
 
-/* ─── Pin marker: warna + glyph berbeda per kategori aksesoris ─── */
-const CATEGORY_KEYS = Object.keys(CATEGORY_CONFIG) as AccessoryCategory[];
-
-// Glyph dirender sekali ke string SVG statis (tanpa data pengguna) untuk dipakai di L.divIcon.
-const CATEGORY_GLYPH_SVG = Object.fromEntries(
-  CATEGORY_KEYS.map((key) => {
-    const host = document.createElement("div");
-    const root = createRoot(host);
-    const Glyph = CATEGORY_CONFIG[key].Icon;
-    flushSync(() => root.render(<Glyph weight="fill" />));
-    const svg = host.innerHTML;
-    root.unmount();
-    return [key, svg];
-  })
-) as Record<AccessoryCategory, string>;
-
-const PIN_BODY_SVG = `<svg class="gis-pin-body" width="38" height="46" viewBox="0 0 38 46" aria-hidden="true"><path fill="#fff" d="M19 1C9.06 1 1 8.9 1 18.65c0 8.5 5.9 14.1 11 18.2 2.5 2 4.7 4.4 5.8 7.4.4 1 2 1 2.4 0 1.1-3 3.3-5.4 5.8-7.4 5.1-4.1 11-9.7 11-18.2C37 8.9 28.94 1 19 1z"/></svg>`;
-
 const pinIconCache = new Map<string, L.DivIcon>();
 
 function createCategoryDotIcon({
-  category,
+  categories,
   isMismatch,
   isCrossDistrict,
   isSelected,
-  clusterTotal,
-  clusterIndex,
+  quantity,
 }: {
-  category: AccessoryCategory;
+  categories: AccessoryCategory[];
   isMismatch: boolean;
   isCrossDistrict?: boolean;
   isSelected: boolean;
-  clusterTotal: number;
-  clusterIndex: number;
+  quantity: number;
 }) {
   const hasAnomaly = isMismatch || Boolean(isCrossDistrict);
-  const isMulti = clusterTotal > 1;
-  const badgeNumber = isMulti ? Math.trunc(Number(clusterIndex)) + 1 : 0;
-  const cacheKey = `${category}|${hasAnomaly ? 1 : 0}|${isSelected ? 1 : 0}|${badgeNumber}`;
+  const color = markerColor(categories);
+  const cacheKey = `${color}|${hasAnomaly ? 1 : 0}|${isSelected ? 1 : 0}|${quantity}`;
   const cached = pinIconCache.get(cacheKey);
   if (cached) return cached;
 
-  const conf = CATEGORY_CONFIG[category];
-  const color = hasAnomaly ? "#e11d48" : conf.color;
-  const colorDark = hasAnomaly ? "#be123c" : conf.borderHex;
-  const badge = isMulti
-    ? `<span class="gis-pin-badge${hasAnomaly ? " is-alert" : ""}">${badgeNumber}</span>`
+  const badge = quantity > 1
+    ? `<span class="gis-pin-badge${hasAnomaly ? " is-alert" : ""}">${quantity}</span>`
     : hasAnomaly
     ? `<span class="gis-pin-badge is-alert">!</span>`
     : "";
 
   const icon = L.divIcon({
     className: "gis-vector-node",
-    html: `<div class="gis-pin${isSelected ? " is-selected" : ""}" style="--pin:${color};--pin-dark:${colorDark}">${
-      isSelected ? `<span class="gis-pin-halo"></span>` : ""
-    }${PIN_BODY_SVG}<span class="gis-pin-core">${CATEGORY_GLYPH_SVG[category]}</span>${badge}</div>`,
-    iconSize: [38, 46],
-    iconAnchor: [19, 45],
-    popupAnchor: [0, -44],
-    tooltipAnchor: [0, -44],
+    html: `<div class="gis-pin${isSelected ? " is-selected" : ""}" style="--pin:${color};--halo:${color.startsWith("#") ? color : "#2563eb"}">${badge}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -9],
+    tooltipAnchor: [0, -9],
   });
   pinIconCache.set(cacheKey, icon);
   return icon;
@@ -467,7 +319,7 @@ function createCategoryDotIcon({
 
 const plannedLocationDotIcon = L.divIcon({
   className: "gis-vector-node",
-  html: `<div style="width:22px;height:22px;display:flex;align-items:center;justify-content:center;"><span style="width:14px;height:14px;border-radius:9999px;background:#fff;box-shadow:0 0 0 3px #f59e0b,0 3px 8px rgba(15,23,42,0.35);display:flex;align-items:center;justify-content:center;"><span style="width:5px;height:5px;border-radius:9999px;background:#f59e0b;"></span></span></div>`,
+  html: `<span class="w-3 h-3 rounded-full border border-dashed border-amber-600 bg-amber-500/20"></span>`,
   iconSize: [22, 22],
   iconAnchor: [11, 11],
 });
@@ -484,6 +336,7 @@ function MapController({
   focusCoords,
   focusZoom,
   fitFeatures,
+  fitTrigger,
   onZoomChange,
   onCursorMove,
   inspectorOpen,
@@ -491,6 +344,7 @@ function MapController({
   focusCoords: [number, number] | null;
   focusZoom: number | null;
   fitFeatures: GeoFeature[] | null;
+  fitTrigger: number;
   onZoomChange: (z: number) => void;
   onCursorMove: (coords: [number, number] | null) => void;
   inspectorOpen: boolean;
@@ -529,7 +383,7 @@ function MapController({
       );
       map.fitBounds(bounds, { padding: [56, 56], maxZoom: 15 });
     }
-  }, [fitFeatures, map]);
+  }, [fitFeatures, fitTrigger, map]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -552,13 +406,9 @@ export interface ExternalGisConfig {
 }
 
 interface DisplacedNode {
-  feature: GeoFeature;
+  points: GeoFeature[];
   rawLatLng: [number, number];
   displayLatLng: [number, number];
-  clusterAnchorLatLng: [number, number];
-  clusterId: string;
-  clusterTotal: number;
-  clusterIndex: number;
   isDisplaced: boolean;
 }
 
@@ -619,14 +469,18 @@ export default function SpiGisPage() {
         } catch (err: any) {
           console.warn("External GIS fetch failed, falling back to local database:", err);
           toast.error(`Koneksi Server GIS Gagal: ${err.message}. Menampilkan database lokal.`);
-          return apiFetch<GeoCollection>("/api/gis/material-locations");
+          return apiFetch<GeoCollection>("/api/gis/material-locations?view=map");
         }
       }
-      return apiFetch<GeoCollection>("/api/gis/material-locations");
+      return apiFetch<GeoCollection>("/api/gis/material-locations?view=map");
     },
   });
 
-  const rawFeatures = useMemo(() => gisData?.features || [], [gisData]);
+  const rawFeatures = useMemo(() => (gisData?.features ?? []).filter(f => {
+    const coords = f.geometry?.coordinates;
+    return f.properties && markerUnits([f.properties]) > 0 && Array.isArray(coords) && Number.isFinite(coords[0]) && Number.isFinite(coords[1])
+      && evidenceLocation(coords[1], coords[0]);
+  }), [gisData]);
 
   // Default basemap: Satelit Hybrid (Esri Reference + Satellite, 0 API Key Required)
   const [activeBasemap, setActiveBasemap] = useState<BasemapType>("esri_hybrid");
@@ -640,7 +494,18 @@ export default function SpiGisPage() {
   const [fitTrigger, setFitTrigger] = useState<number>(0);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const [activePhotoTab, setActivePhotoTab] = useState<"after" | "before">("after");
-  const [legendCollapsed, setLegendCollapsed] = useState<boolean>(false);
+  const [legendCollapsed, setLegendCollapsed] = useState(() => window.innerWidth < 768);
+  const selectedId = selectedFeature?.properties.evidenceUuid;
+  const photos = useQuery({
+    queryKey: ["spi-evidence-detail", selectedId],
+    queryFn: () => apiFetch<{ data: Pick<GeoFeature["properties"], "photoBeforeUrl" | "photoAfterUrl" | "photoUrl"> }>(
+      `/api/spi/evidence/${encodeURIComponent(selectedId!)}`
+    ),
+    enabled: Boolean(selectedId && !selectedFeature?.properties.photoUrl && !selectedFeature?.properties.photoAfterUrl),
+    gcTime: 60_000,
+  });
+  const photo = photos.data?.data ?? selectedFeature?.properties;
+  useEffect(() => { setActivePhotoTab("after"); }, [selectedFeature]);
 
   // Live Map Telemetry State
   const [currentZoom, setCurrentZoom] = useState<number>(DEFAULT_ZOOM);
@@ -681,32 +546,10 @@ export default function SpiGisPage() {
     return Array.from(set).sort();
   }, [rawFeatures]);
 
-  // Category counts
-  const categoryCounts = useMemo(() => {
-    const counts: Record<AccessoryCategory, number> = {
-      valve: 0,
-      pipa: 0,
-      meter: 0,
-      fitting: 0,
-      other: 0,
-    };
-    rawFeatures.forEach((f) => {
-      const cat = getAccessoryCategory(f.properties.categoryName, f.properties.itemName);
-      counts[cat] = (counts[cat] || 0) + 1;
-    });
-    return counts;
-  }, [rawFeatures]);
-
-  // Filtered features
-  const filteredFeatures = useMemo(() => {
+  const matchingFeatures = useMemo(() => {
     return rawFeatures.filter((f) => {
       const p = f.properties;
       if (selectedBranch !== "ALL" && p.branchName !== selectedBranch) return false;
-
-      if (selectedCategory !== "ALL") {
-        const cat = getAccessoryCategory(p.categoryName, p.itemName);
-        if (cat !== selectedCategory) return false;
-      }
 
       const hasAnomaly = p.locationMismatch || Boolean(p.isCrossDistrict);
       if (selectedStatus === "VERIFIED" && hasAnomaly) return false;
@@ -726,35 +569,46 @@ export default function SpiGisPage() {
 
       return true;
     });
-  }, [rawFeatures, selectedBranch, selectedCategory, selectedStatus, searchQuery]);
+  }, [rawFeatures, selectedBranch, selectedStatus, searchQuery]);
+
+  const { categoryCounts, filteredFeatures, unitTotal } = useMemo(() => {
+    const categoryCounts: Record<AccessoryCategory, number> = { valve: 0, pipa: 0, meter: 0, fitting: 0, other: 0 };
+    const filteredFeatures = matchingFeatures.filter(({ properties }) => {
+      const category = getAccessoryCategory(properties.categoryName, properties.itemName);
+      categoryCounts[category] += markerUnits([properties]);
+      return selectedCategory === "ALL" || category === selectedCategory;
+    });
+    const unitTotal = markerUnits(filteredFeatures.map(f => f.properties));
+    return { categoryCounts, filteredFeatures, unitTotal };
+  }, [matchingFeatures, selectedCategory]);
 
   /* ─── Zoom-Adaptive Screen-Space Decluttering & Spiderfy Engine ─── */
-  const { displacedNodes, clusterMap } = useMemo(() => {
+  const locations = useMemo(() => groupByLocation(
+    [...filteredFeatures].sort((a, b) => a.properties.evidenceId - b.properties.evidenceId),
+    f => f.geometry.coordinates,
+  ), [filteredFeatures]);
+  const displacedNodes = useMemo(() => {
     const degPerPixel = 360 / (256 * Math.pow(2, currentZoom));
-    const collisionThresholdPx = 36;
-
-    const sorted = [...filteredFeatures].sort(
-      (a, b) => a.properties.evidenceId - b.properties.evidenceId
-    );
+    const collisionThresholdPx = 23;
 
     interface ClusterBucket {
-      id: string;
-      features: GeoFeature[];
+      locations: GeoFeature[][];
       sumLat: number;
       sumLon: number;
     }
 
     const clusters: ClusterBucket[] = [];
 
-    sorted.forEach((feat) => {
+    locations.forEach((points) => {
+      const feat = points[0];
       const lon = feat.geometry.coordinates[0];
       const lat = feat.geometry.coordinates[1];
       const cosLat = Math.cos((lat * Math.PI) / 180) || 1;
 
       let matchedCluster: ClusterBucket | null = null;
       for (const c of clusters) {
-        const cLat = c.sumLat / c.features.length;
-        const cLon = c.sumLon / c.features.length;
+        const cLat = c.sumLat / c.locations.length;
+        const cLon = c.sumLon / c.locations.length;
         const dLatPx = (lat - cLat) / degPerPixel;
         const dLonPx = ((lon - cLon) * cosLat) / degPerPixel;
         const distPx = Math.sqrt(dLatPx * dLatPx + dLonPx * dLonPx);
@@ -766,13 +620,12 @@ export default function SpiGisPage() {
       }
 
       if (matchedCluster) {
-        matchedCluster.features.push(feat);
+        matchedCluster.locations.push(points);
         matchedCluster.sumLat += lat;
         matchedCluster.sumLon += lon;
       } else {
         clusters.push({
-          id: `cluster-${feat.properties.evidenceId}`,
-          features: [feat],
+          locations: [points],
           sumLat: lat,
           sumLon: lon,
         });
@@ -780,66 +633,35 @@ export default function SpiGisPage() {
     });
 
     const nodes: DisplacedNode[] = [];
-    const cMap = new Map<string, GeoFeature[]>();
-
     clusters.forEach((c) => {
-      const total = c.features.length;
+      const total = c.locations.length;
       const centerLat = c.sumLat / total;
       const centerLon = c.sumLon / total;
       const cosLat = Math.cos((centerLat * Math.PI) / 180) || 1;
-      cMap.set(c.id, c.features);
-
-      if (total === 1) {
-        const f = c.features[0];
-        const rawLatLng: [number, number] = [
-          f.geometry.coordinates[1],
-          f.geometry.coordinates[0],
-        ];
+      const offsetDeg = Math.min(64, 14 + total * 4) * degPerPixel;
+      c.locations.forEach((points, idx) => {
+        const [lon, lat] = points[0].geometry.coordinates;
+        const angle = (2 * Math.PI * idx) / total - Math.PI / 4;
         nodes.push({
-          feature: f,
-          rawLatLng,
-          displayLatLng: rawLatLng,
-          clusterAnchorLatLng: rawLatLng,
-          clusterId: c.id,
-          clusterTotal: 1,
-          clusterIndex: 0,
-          isDisplaced: false,
+          points,
+          rawLatLng: [lat, lon],
+          displayLatLng: total === 1 ? [lat, lon] :
+            [centerLat + offsetDeg * Math.cos(angle), centerLon + (offsetDeg * Math.sin(angle)) / cosLat],
+          isDisplaced: total > 1,
         });
-      } else {
-        const radiusPx = Math.min(64, Math.max(34, 24 + total * 6));
-        const offsetDeg = radiusPx * degPerPixel;
-
-        c.features.forEach((f, idx) => {
-          const angle = (2 * Math.PI * idx) / total - Math.PI / 4;
-          const dispLat = centerLat + offsetDeg * Math.cos(angle);
-          const dispLon = centerLon + (offsetDeg * Math.sin(angle)) / cosLat;
-
-          nodes.push({
-            feature: f,
-            rawLatLng: [f.geometry.coordinates[1], f.geometry.coordinates[0]],
-            displayLatLng: [dispLat, dispLon],
-            clusterAnchorLatLng: [centerLat, centerLon],
-            clusterId: c.id,
-            clusterTotal: total,
-            clusterIndex: idx,
-            isDisplaced: true,
-          });
-        });
-      }
+      });
     });
-
-    return { displacedNodes: nodes, clusterMap: cMap };
-  }, [filteredFeatures, currentZoom]);
+    return nodes;
+  }, [locations, currentZoom]);
 
   // Co-located features in the same cluster as selectedFeature
   const coLocatedFeatures = useMemo(() => {
     if (!selectedFeature) return [];
-    const node = displacedNodes.find(
-      (n) => n.feature.properties.evidenceId === selectedFeature.properties.evidenceId
-    );
-    if (!node) return [selectedFeature];
-    return clusterMap.get(node.clusterId) || [selectedFeature];
-  }, [selectedFeature, displacedNodes, clusterMap]);
+    return locations.find(points => points.some(f => f.properties.evidenceId === selectedFeature.properties.evidenceId)) ?? [];
+  }, [selectedFeature, locations]);
+  useEffect(() => {
+    if (selectedFeature && !coLocatedFeatures.length) setSelectedFeature(null);
+  }, [selectedFeature, coLocatedFeatures]);
 
   // Summary counts
   const anomalyCount = useMemo(
@@ -874,7 +696,8 @@ export default function SpiGisPage() {
   };
 
   const handleOpenGoogleMaps = (lat: number, lon: number) => {
-    window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`, "_blank");
+    const point = evidenceLocation(lat, lon);
+    if (point) window.open(point.directions, "_blank", "noopener,noreferrer");
   };
 
   const handleOpenGoogleStreetView = (lat: number, lon: number) => {
@@ -1036,7 +859,7 @@ FROM pdam_material_gis;`;
                   : "text-slate-600 dark:text-muted-foreground hover:text-slate-900"
               }`}
             >
-              Semua ({rawFeatures.length})
+              Semua bukti ({rawFeatures.length})
             </button>
             <button
               type="button"
@@ -1048,7 +871,7 @@ FROM pdam_material_gis;`;
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Terverifikasi ({verifiedCount})
+              Tanpa anomali ({verifiedCount})
             </button>
             <button
               type="button"
@@ -1107,7 +930,7 @@ FROM pdam_material_gis;`;
                 <SelectValue placeholder="Semua Kategori" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Semua Kategori ({rawFeatures.length})</SelectItem>
+                <SelectItem value="ALL">Semua kategori ({Object.values(categoryCounts).reduce((n, count) => n + count, 0)} unit)</SelectItem>
                 <SelectItem value="valve">Gate Valve ({categoryCounts.valve})</SelectItem>
                 <SelectItem value="pipa">Pipa HDPE/PVC ({categoryCounts.pipa})</SelectItem>
                 <SelectItem value="meter">Meter Air ({categoryCounts.meter})</SelectItem>
@@ -1153,7 +976,7 @@ FROM pdam_material_gis;`;
             }}
             className={`h-8 px-2.5 text-xs gap-1.5 ${
               extConfig.enabled
-                ? "border-emerald-500/50 text-emerald-700 bg-emerald-50"
+                ? "border-primary/50 text-primary bg-primary/10"
                 : "border-border bg-white hover:bg-slate-50"
             }`}
             title="Integrasi QGIS & PostGIS"
@@ -1242,7 +1065,8 @@ FROM pdam_material_gis;`;
             <MapController
               focusCoords={focusedCoords}
               focusZoom={focusZoom}
-              fitFeatures={fitTrigger > 0 ? filteredFeatures : null}
+              fitFeatures={filteredFeatures}
+              fitTrigger={fitTrigger}
               onZoomChange={setCurrentZoom}
               onCursorMove={setCursorCoords}
               inspectorOpen={Boolean(selectedFeature)}
@@ -1251,22 +1075,22 @@ FROM pdam_material_gis;`;
             {/* ─── Render Zoom-Adaptive Decluttered Ring-Dot Markers ─── */}
             {displacedNodes.map((node) => {
               const {
-                feature,
+                points,
                 rawLatLng,
                 displayLatLng,
-                clusterTotal,
-                clusterIndex,
                 isDisplaced,
               } = node;
+              const selected = points.find(p => p.properties.evidenceId === selectedFeature?.properties.evidenceId);
+              const feature = selected ?? points[0];
               const props = feature.properties;
               const isMismatch = props.locationMismatch;
               const isCrossDistrict = Boolean(props.isCrossDistrict);
-              const isSelected =
-                selectedFeature?.properties.evidenceId === props.evidenceId;
-              const category = getAccessoryCategory(props.categoryName, props.itemName);
+              const isSelected = Boolean(selected);
+              const categories = points.map(({ properties: p }) => getAccessoryCategory(p.categoryName, p.itemName));
+              const quantity = markerUnits(points.map(p => p.properties));
 
               return (
-                <div key={`feat-${props.evidenceId}`}>
+                <div key={rawLatLng.join(",")}>
                   {/* Leader Line & True GPS Pin when multiple points are close */}
                   {isDisplaced && (
                     <>
@@ -1279,23 +1103,15 @@ FROM pdam_material_gis;`;
                           opacity: 0.9,
                         }}
                       />
-                      {clusterIndex === 0 && (
-                        <Marker
-                          position={rawLatLng}
-                          icon={trueGpsAnchorIcon}
-                          interactive={false}
-                        />
-                      )}
+                      <Marker position={rawLatLng} icon={trueGpsAnchorIcon} interactive={false} />
                     </>
                   )}
 
                   {/* Spatial Deviation Geofence Circle */}
-                  {isMismatch && (
+                  {isMismatch && props.deviationMeters != null && props.deviationMeters > 0 && (
                     <Circle
                       center={rawLatLng}
-                      radius={
-                        props.deviationMeters ? Math.max(props.deviationMeters, 30) : 35
-                      }
+                      radius={props.deviationMeters}
                       pathOptions={{
                         color: "#e11d48",
                         dashArray: "4 4",
@@ -1307,7 +1123,7 @@ FROM pdam_material_gis;`;
                   )}
 
                   {/* Planned vs Actual Vector Line */}
-                  {isMismatch && props.plannedCoordinates && (
+                  {isMismatch && props.plannedCoordinates && evidenceLocation(props.plannedCoordinates[1], props.plannedCoordinates[0]) && (
                     <>
                       <Polyline
                         positions={[
@@ -1346,12 +1162,11 @@ FROM pdam_material_gis;`;
                     position={displayLatLng}
                     zIndexOffset={isSelected ? 1000 : 0}
                     icon={createCategoryDotIcon({
-                      category,
-                      isMismatch,
-                      isCrossDistrict,
+                      categories,
+                      isMismatch: points.some(p => p.properties.locationMismatch),
+                      isCrossDistrict: points.some(p => p.properties.isCrossDistrict),
                       isSelected,
-                      clusterTotal,
-                      clusterIndex,
+                      quantity,
                     })}
                     eventHandlers={{
                       click: () => {
@@ -1367,22 +1182,22 @@ FROM pdam_material_gis;`;
                           <div className="flex items-center gap-1.5">
                             <span
                               className="w-2 h-2 rounded-full shrink-0"
-                              style={{ backgroundColor: CATEGORY_CONFIG[category].color }}
+                              style={{ background: markerColor(categories) }}
                             />
                             <span className="text-xs font-semibold text-slate-900">
-                              {props.itemName}
+                              {points.length > 1 ? `${points.length} bukti di lokasi ini` : props.itemName}
                             </span>
                           </div>
-                          <span className="text-[10px] font-mono text-slate-400">
+                          {points.length === 1 && <span className="text-[10px] font-mono text-slate-400">
                             #{props.evidenceId}
-                          </span>
+                          </span>}
                         </div>
                         <div className="text-[11px] text-slate-600">
-                          {props.branchName} &bull; {props.quantity} Unit
+                          {[...new Set(points.map(p => p.properties.branchName))].join(", ")} &bull; {quantity} unit
                         </div>
-                        {clusterTotal > 1 && (
+                        {points.length > 1 && (
                           <div className="text-[10px] font-medium text-blue-600">
-                            Titik gabungan ({clusterIndex + 1} dari {clusterTotal})
+                            Pilih penanda untuk melihat setiap bukti
                           </div>
                         )}
                         {isCrossDistrict ? (
@@ -1441,7 +1256,7 @@ FROM pdam_material_gis;`;
             <button
               type="button"
               onClick={() => setLegendCollapsed(!legendCollapsed)}
-              className="w-full px-3.5 py-2.5 flex items-center justify-between border-b border-border hover:bg-slate-50/80 transition-colors"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between border-b border-border hover:bg-muted transition-colors"
             >
               <span className="font-semibold text-slate-800 dark:text-foreground text-[11px] uppercase tracking-wider flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-primary" />
@@ -1449,7 +1264,7 @@ FROM pdam_material_gis;`;
               </span>
               <div className="flex items-center gap-1.5">
                 <span className="font-mono text-[11px] text-slate-500">
-                  {filteredFeatures.length} Titik
+                  {locations.length} lokasi · {unitTotal} unit
                 </span>
                 {legendCollapsed ? (
                   <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
@@ -1463,7 +1278,7 @@ FROM pdam_material_gis;`;
               <div className="p-3 space-y-2.5">
                 <div className="space-y-1">
                   <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block px-1">
-                    Kategori Aksesoris
+                    Kategori Aksesoris (unit)
                   </span>
                   {(["valve", "pipa", "meter", "fitting", "other"] as AccessoryCategory[])
                     .filter((catKey) => catKey !== "other" || categoryCounts.other > 0)
@@ -1483,16 +1298,11 @@ FROM pdam_material_gis;`;
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg transition-all text-left ${
                             isCatActive
                               ? "bg-primary/10 text-primary font-semibold"
-                              : "hover:bg-slate-100 text-slate-700 dark:text-foreground"
+                              : "hover:bg-muted text-slate-700 dark:text-foreground"
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
-                              style={{ background: `linear-gradient(150deg, ${conf.color}, ${conf.borderHex})` }}
-                            >
-                              <conf.Icon weight="fill" className="h-3.5 w-3.5" />
-                            </span>
+                            <span className="gis-pin" style={{ background: conf.color }} />
                             <span className="text-[11.5px] truncate">{conf.label}</span>
                           </div>
                           <span className="text-[11px] font-mono text-slate-500 ml-1">
@@ -1509,7 +1319,7 @@ FROM pdam_material_gis;`;
                     Status &amp; Simbol
                   </span>
                   <div className="flex items-center gap-2 px-1">
-                    <span className="w-3 h-3 rounded-full bg-rose-600 shadow-2xs shrink-0" />
+                    <span className="w-3 h-3 rounded-full bg-rose-600 text-center text-[9px] leading-3 font-bold text-white shrink-0">!</span>
                     <span className="text-slate-700 dark:text-foreground">
                       Anomali Lokasi ({anomalyCount})
                     </span>
@@ -1519,7 +1329,7 @@ FROM pdam_material_gis;`;
                       2
                     </span>
                     <span className="text-slate-600 dark:text-muted-foreground">
-                      Multi-Aksesoris (Titik Gabungan)
+                      Jumlah unit terpasang
                     </span>
                   </div>
                   <div className="flex items-center gap-2 px-1">
@@ -1630,9 +1440,9 @@ FROM pdam_material_gis;`;
               <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-muted/35 border-b border-border space-y-1.5 shrink-0">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-slate-700 dark:text-foreground">
-                    Titik Gabungan ({coLocatedFeatures.length} Aksesoris)
+                    Lokasi yang sama ({coLocatedFeatures.length} bukti)
                   </span>
-                  <span className="text-[10px] text-slate-400">Pilih titik</span>
+                  <span className="text-[10px] text-slate-400">Pilih bukti</span>
                 </div>
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                   {coLocatedFeatures.map((item, idx) => {
@@ -1684,8 +1494,7 @@ FROM pdam_material_gis;`;
                   <span className="text-xs font-semibold text-slate-800 dark:text-foreground">
                     Foto Bukti Lapangan
                   </span>
-                  {selectedFeature.properties.photoBeforeUrl &&
-                    selectedFeature.properties.photoAfterUrl && (
+                  {photo?.photoBeforeUrl && (photo.photoAfterUrl || photo.photoUrl) && (
                       <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-[11px]">
                         <button
                           type="button"
@@ -1714,12 +1523,10 @@ FROM pdam_material_gis;`;
                 </div>
 
                 {(() => {
-                  const displayPhotoUrl =
-                    activePhotoTab === "before"
-                      ? selectedFeature.properties.photoBeforeUrl ||
-                        selectedFeature.properties.photoUrl
-                      : selectedFeature.properties.photoAfterUrl ||
-                        selectedFeature.properties.photoUrl;
+                  if (photos.isLoading) return <p className="text-xs">Memuat foto…</p>;
+                  if (photos.isError && !photo?.photoUrl) return <button onClick={() => photos.refetch()}>Muat ulang foto</button>;
+                  const displayPhotoUrl = activePhotoTab === "before" && photo?.photoBeforeUrl
+                    ? photo.photoBeforeUrl : photo?.photoAfterUrl || photo?.photoUrl;
 
                   return displayPhotoUrl ? (
                     <div
@@ -1778,15 +1585,9 @@ FROM pdam_material_gis;`;
                         .
                       </>
                     ) : (
-                      <>
-                        Bergeser{" "}
-                        <strong>
-                          {selectedFeature.properties.deviationMeters
-                            ? `${Math.round(selectedFeature.properties.deviationMeters)} meter`
-                            : "cukup jauh"}
-                        </strong>{" "}
-                        dari titik rencana awal.
-                      </>
+                      selectedFeature.properties.deviationMeters == null
+                        ? "Jarak dari titik rencana tidak tercatat."
+                        : <>Bergeser <strong>{Math.round(selectedFeature.properties.deviationMeters)} meter</strong> dari titik rencana awal.</>
                     )}
                   </p>
                 </div>
@@ -1915,7 +1716,7 @@ FROM pdam_material_gis;`;
                 }
               >
                 <Navigation className="w-3.5 h-3.5" />
-                Google Maps
+                Petunjuk arah
               </Button>
 
               <Button

@@ -312,7 +312,7 @@ export function ImportMaterialDialog({ open, onClose, onSuccess }: ImportMateria
               variant="outline"
               size="sm"
               onClick={handleDownloadTemplate}
-              className="gap-1.5 text-xs text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800"
+              className="gap-1.5 text-xs text-primary hover:bg-primary/10"
             >
               <Download className="w-3.5 h-3.5" />
               Unduh Template (.xlsx)
@@ -428,7 +428,7 @@ export function ImportMaterialDialog({ open, onClose, onSuccess }: ImportMateria
           <Button
             onClick={handleSaveImport}
             disabled={parsedRows.length === 0 || validCount === 0 || isSubmitting}
-            className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5"
+            className="gap-1.5"
           >
             {isSubmitting ? "Mengimport..." : `Simpan ${validCount} Material`}
           </Button>

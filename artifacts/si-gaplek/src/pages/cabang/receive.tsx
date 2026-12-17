@@ -402,7 +402,7 @@ export default function CabangReceivePage() {
                         onClick={() =>
                           receiveShipmentMutation.mutate({ qrToken: s.qrToken || s.referenceNo })
                         }
-                        className="flex-1 h-9 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white gap-1.5 shadow-xs"
+                        className="flex-1 h-9 rounded-xl text-xs font-bold gap-1.5 shadow-xs"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         Konfirmasi Diterima
@@ -880,4 +880,3 @@ export default function CabangReceivePage() {
     </div>
   );
 }
-

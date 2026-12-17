@@ -1,84 +1,84 @@
 // @ts-nocheck
 import { Router, type IRouter } from "express";
-import { eq, sql, gte, and, lt, desc } from "drizzle-orm";
+import { eq, sql, gte, and, desc } from "drizzle-orm";
 import {
-  db, itemsTable, stockOutTable, auditLogsTable, usersTable,
+  db, itemsTable, stockOutTable, auditLogsTable,
   materialTrackingTable, stockOutItemsTable, installationEvidenceTable, branchesTable,
   branchStocksTable, installationAllocationsTable,
 } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
+import {
+  activeEvidence, availableStock, evidenceTime, installedUnits, loadProgress,
+  installationMismatch, reservedForReturn, stockBalance,
+} from "../lib/installation";
 
 const router: IRouter = Router();
+const wita = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Makassar" });
+const witaDay = (date: Date) => wita.format(date);
+const isFinalized = (status?: string) =>
+  !!status && ["finalized", "completed", "dikirim", "selesai", "approved"].includes(status.toLowerCase());
+const scope = (req, column) => req.session.userRole === "CABANG" ? eq(column, req.session.branchId) : undefined;
 
-const SLA_DAYS = 7;
+router.use("/dashboard", requireAuth, (req, res, next) => {
+  if (req.session.userRole === "CABANG" && !req.session.branchId) {
+    res.status(403).json({ error: "Akun belum terhubung ke cabang." });
+    return;
+  }
+  next();
+});
 
 // GET /dashboard/summary — Ringkasan dashboard pusat
 router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> => {
   try {
-    const allItems = await db.select().from(itemsTable);
+    const allItems = await db.select({ trackingType: itemsTable.trackingType }).from(itemsTable)
+      .where(req.session.userRole === "CABANG" ? sql`exists (select 1 from ${branchStocksTable}
+        where ${branchStocksTable.itemId} = ${itemsTable.id} and ${branchStocksTable.branchId} = ${req.session.branchId})` : undefined);
     const totalItems = allItems.length;
 
     // Hitung total nilai & total unit aksesoris yang ada di seluruh cabang
     const branchStockData = await db
       .select({
         quantity: branchStocksTable.quantity,
+        reservedForReturn,
+        minimumStock: branchStocksTable.minimumStock,
         unitPrice: itemsTable.unitPrice,
       })
       .from(branchStocksTable)
-      .innerJoin(itemsTable, eq(branchStocksTable.itemId, itemsTable.id));
+      .innerJoin(itemsTable, eq(branchStocksTable.itemId, itemsTable.id))
+      .where(scope(req, branchStocksTable.branchId));
 
     const inventoryValue = branchStockData.reduce((sum, i) => sum + (i.quantity * parseFloat(i.unitPrice || 0)), 0);
     const totalBranchStocks = branchStockData.reduce((sum, i) => sum + (i.quantity || 0), 0);
+    const balances = branchStockData.map(stockBalance);
 
-    const stockOutAll = await db.select().from(stockOutTable);
-
-    const isFinalized = (status?: string) =>
-      !!status && ["finalized", "completed", "dikirim", "diproses", "selesai", "approved"].includes(status.toLowerCase());
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const todayStockOut = stockOutAll.filter(r => r.transactionDate >= today && isFinalized(r.status)).length;
+    const stockOutAll = await db.select({ transactionDate: stockOutTable.transactionDate, status: stockOutTable.status })
+      .from(stockOutTable).where(scope(req, stockOutTable.destinationBranchId));
+    const today = witaDay(new Date());
+    const todayStockOut = stockOutAll.filter(r => witaDay(r.transactionDate) === today && isFinalized(r.status)).length;
     const pendingOut = stockOutAll.filter(r => r.status === "draft" || r.status === "DRAFT").length;
 
-    const trackedItems = allItems.filter(i => (i as any).trackingType === "TRACKED").length;
+    const trackedItems = allItems.filter(i => i.trackingType === "TRACKED").length;
     const nonTrackedItems = totalItems - trackedItems;
 
-    // Hitung metrik operasional baru:
-    const allTrackings = await db.select().from(materialTrackingTable);
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    // 1. Menunggu ACC Cabang (status MENUNGGU_DITERIMA atau pengiriman yang belum diterima penuh)
-    const pendingBranchAcceptance = allTrackings.filter(t => t.status === "MENUNGGU_DITERIMA").length;
-
-    // 2. Jumlah Terpasang Bulan Ini
-    const installedTrackings = allTrackings.filter(t =>
-      ["TERPASANG", "MENUNGGU_VERIFIKASI", "TERVERIFIKASI"].includes(t.status)
-    );
-    let installedThisMonth = installedTrackings.filter(t =>
-      t.installedAt && new Date(t.installedAt) >= startOfMonth
-    ).length;
-    if (installedThisMonth === 0 && installedTrackings.length > 0) {
-      // Jika transisi pergantian bulan, tampilkan total terpasang siklus aktif
-      installedThisMonth = installedTrackings.length;
-    }
-
-    // 3. Perlu Perhatian (SLA Overdue atau Ditolak / Bermasalah)
-    const needsAttentionCount = allTrackings.filter(t => {
-      if (t.status === "DITOLAK") return true;
-      if (t.slaDeadlineAt && new Date(t.slaDeadlineAt).getTime() < now.getTime() && t.status !== "TERVERIFIKASI") {
-        return true;
-      }
-      return false;
-    }).length;
+    const units = await loadProgress(db, scope(req, materialTrackingTable.branchId));
+    const pendingBranchAcceptance = units.reduce((n, u) => n + (u.receivedAt ? 0 : u.totalQuantity), 0);
+    const needsAttentionCount = units.reduce((n, u) =>
+      n + (u.slaStatus === "OVERDUE" ? u.waitingQuantity : u.rejectedQuantity), 0);
+    const [{ installedThisMonth }] = await db.select({
+      installedThisMonth: sql`coalesce(sum(${installedUnits}), 0)`.mapWith(Number),
+    }).from(installationEvidenceTable)
+      .innerJoin(installationAllocationsTable, eq(installationEvidenceTable.allocationId, installationAllocationsTable.id))
+      .where(and(activeEvidence, scope(req, installationEvidenceTable.branchId),
+        sql`date_trunc('month', ${evidenceTime} at time zone 'Asia/Makassar') = date_trunc('month', now() at time zone 'Asia/Makassar')`));
 
     res.json({
       totalItems,
       totalStockIn: 0,
       totalStockOut: stockOutAll.filter(r => isFinalized(r.status)).length,
       totalBranchStocks,
-      lowStockCount: 0,
+      availableQuantity: balances.reduce((n, i) => n + i.availableQuantity, 0),
+      reservedForReturn: balances.reduce((n, i) => n + i.reservedForReturn, 0),
+      lowStockCount: balances.filter(i => i.availableQuantity <= i.minimumStock).length,
       pendingTransactions: pendingOut,
       inventoryValue,
       todayStockIn: 0,
@@ -96,11 +96,12 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 });
 
 // GET /dashboard/recent-transactions
-router.get("/dashboard/recent-transactions", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/recent-transactions", requireAuth, async (req, res): Promise<void> => {
   try {
     const stockOut = await db
       .select({ id: stockOutTable.id, referenceNo: stockOutTable.referenceNo, status: stockOutTable.status, createdAt: stockOutTable.createdAt })
       .from(stockOutTable)
+      .where(scope(req, stockOutTable.destinationBranchId))
       .orderBy(desc(stockOutTable.createdAt))
       .limit(10);
 
@@ -119,8 +120,8 @@ router.get("/dashboard/recent-transactions", requireAuth, async (_req, res): Pro
   }
 });
 
-// GET /dashboard/low-stock — Menampilkan stok cabang yang menipis (<= 5)
-router.get("/dashboard/low-stock", requireAuth, async (_req, res): Promise<void> => {
+// GET /dashboard/low-stock — Stok tersedia di bawah atau sama dengan batas minimum
+router.get("/dashboard/low-stock", requireAuth, async (req, res): Promise<void> => {
   try {
     const rows = await db
       .select({
@@ -129,12 +130,18 @@ router.get("/dashboard/low-stock", requireAuth, async (_req, res): Promise<void>
         name: itemsTable.name,
         branchName: branchesTable.name,
         currentStock: branchStocksTable.quantity,
+        availableQuantity: availableStock,
+        reservedForReturn,
+        minimumStock: branchStocksTable.minimumStock,
       })
       .from(branchStocksTable)
       .innerJoin(itemsTable, eq(branchStocksTable.itemId, itemsTable.id))
       .innerJoin(branchesTable, eq(branchStocksTable.branchId, branchesTable.id))
-      .where(sql`${branchStocksTable.quantity} <= 5`)
-      .orderBy(branchStocksTable.quantity)
+      .where(and(
+        sql`${availableStock} <= ${branchStocksTable.minimumStock}`,
+        scope(req, branchStocksTable.branchId),
+      ))
+      .orderBy(availableStock)
       .limit(20);
 
     res.json(rows);
@@ -148,22 +155,27 @@ router.get("/dashboard/stock-movement", requireAuth, async (req, res): Promise<v
   try {
     const daysParam = parseInt(req.query.days as string, 10);
     const days = daysParam === 30 ? 30 : 7;
-    const isFinalized = (status?: string) =>
-      !!status && ["finalized", "completed", "dikirim", "diproses", "selesai", "approved"].includes(status.toLowerCase());
-
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - (days - 1));
-    startDate.setHours(0, 0, 0, 0);
+    const today = Date.parse(`${witaDay(new Date())}T00:00:00+08:00`);
+    const startDate = new Date(today - (days - 1) * 86_400_000);
 
     const allStockOut = await db
       .select({
         id: stockOutTable.id,
         transactionDate: stockOutTable.transactionDate,
         status: stockOutTable.status,
-        quantity: sql<number>`COALESCE((SELECT SUM(quantity) FROM stock_out_items WHERE stock_out_id = ${stockOutTable.id}), 1)`
+        quantity: sql<number>`COALESCE((SELECT SUM(quantity) FROM stock_out_items WHERE stock_out_id = ${stockOutTable.id}), 0)`
       })
       .from(stockOutTable)
-      .where(gte(stockOutTable.transactionDate, startDate));
+      .where(and(gte(stockOutTable.transactionDate, startDate), scope(req, stockOutTable.destinationBranchId)));
+    const byDate = new Map<string, { count: number; quantity: number }>();
+    for (const row of allStockOut) {
+      if (!isFinalized(row.status)) continue;
+      const day = witaDay(row.transactionDate);
+      const group = byDate.get(day) ?? { count: 0, quantity: 0 };
+      group.count++;
+      group.quantity += Number(row.quantity);
+      byDate.set(day, group);
+    }
 
     const result: { date: string; label: string; dayName: string; stockOut: number; quantity: number }[] = [];
     let totalStockOut = 0;
@@ -172,20 +184,11 @@ router.get("/dashboard/stock-movement", requireAuth, async (req, res): Promise<v
     let peakDate = "";
 
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
-      const dayLabel = d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
-      const dayName = d.toLocaleDateString("id-ID", { weekday: "short" });
-
-      const matchingOuts = allStockOut.filter(r => {
-        if (!isFinalized(r.status)) return false;
-        const rDate = new Date(r.transactionDate).toISOString().split("T")[0];
-        return rDate === dateStr;
-      });
-
-      const outCount = matchingOuts.length;
-      const outQty = matchingOuts.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+      const d = new Date(today - i * 86_400_000);
+      const dateStr = witaDay(d);
+      const dayLabel = d.toLocaleDateString("id-ID", { timeZone: "Asia/Makassar", day: "numeric", month: "short" });
+      const dayName = d.toLocaleDateString("id-ID", { timeZone: "Asia/Makassar", weekday: "short" });
+      const { count: outCount, quantity: outQty } = byDate.get(dateStr) ?? { count: 0, quantity: 0 };
 
       totalStockOut += outCount;
       totalQuantity += outQty;
@@ -223,58 +226,25 @@ router.get("/dashboard/stock-movement", requireAuth, async (req, res): Promise<v
 // GET /dashboard/branch-installation-ranking
 router.get("/dashboard/branch-installation-ranking", requireAuth, async (req, res): Promise<void> => {
   try {
-    const branches = await db.select().from(branchesTable).orderBy(branchesTable.id);
-
-    // Group tracking data by branch
-    const trackings = await db
-      .select({
-        id: materialTrackingTable.id,
-        branchId: materialTrackingTable.branchId,
-        status: materialTrackingTable.status,
-        slaStartAt: materialTrackingTable.slaStartAt,
-        slaDeadlineAt: materialTrackingTable.slaDeadlineAt,
-        receivedAt: materialTrackingTable.receivedAt,
-        installedAt: materialTrackingTable.installedAt,
-      })
-      .from(materialTrackingTable);
+    const branches = await db.select().from(branchesTable).where(scope(req, branchesTable.id)).orderBy(branchesTable.id);
+    const trackings = await loadProgress(db, scope(req, materialTrackingTable.branchId));
+    const groups = new Map<number, typeof trackings>();
+    for (const row of trackings) {
+      if (!groups.has(row.branchId)) groups.set(row.branchId, []);
+      groups.get(row.branchId)!.push(row);
+    }
 
     const rankings = branches.map((branch) => {
-      const bTrackings = trackings.filter((t) => t.branchId === branch.id);
-      const totalAssigned = bTrackings.length;
-
-      // Installed items: status in TERPASANG, MENUNGGU_VERIFIKASI, TERVERIFIKASI
-      const installedItems = bTrackings.filter((t) =>
-        ["TERPASANG", "MENUNGGU_VERIFIKASI", "TERVERIFIKASI"].includes(t.status)
-      );
-      const totalInstalled = installedItems.length;
-
-      let onTimeCount = 0;
-      let lateCount = 0;
-      let totalDurationHours = 0;
-      let durationCount = 0;
-
-      for (const item of installedItems) {
-        if (item.installedAt) {
-          if (item.slaDeadlineAt) {
-            if (new Date(item.installedAt).getTime() <= new Date(item.slaDeadlineAt).getTime()) {
-              onTimeCount++;
-            } else {
-              lateCount++;
-            }
-          } else {
-            onTimeCount++;
-          }
-
-          const baseTime = item.receivedAt || item.slaStartAt;
-          if (baseTime) {
-            const diffHours = Math.max(0.1, (new Date(item.installedAt).getTime() - new Date(baseTime).getTime()) / (1000 * 60 * 60));
-            totalDurationHours += diffHours;
-            durationCount++;
-          }
-        }
-      }
-
-      const onTimeRate = totalInstalled > 0 ? Math.round((onTimeCount / totalInstalled) * 100) : 0;
+      const rows = groups.get(branch.id) ?? [];
+      const sum = (field: "totalQuantity" | "installedQuantity" | "onTime" | "timedQuantity" | "installationMs") =>
+        rows.reduce((total, row) => total + row[field], 0);
+      const totalAssigned = sum("totalQuantity");
+      const totalInstalled = sum("installedQuantity");
+      const onTimeCount = sum("onTime");
+      const durationCount = sum("timedQuantity");
+      const totalDurationHours = sum("installationMs") / 3_600_000;
+      const lateCount = durationCount - onTimeCount;
+      const onTimeRate = durationCount > 0 ? Math.round((onTimeCount / durationCount) * 100) : 0;
       const avgDurationHours = durationCount > 0 ? Number((totalDurationHours / durationCount).toFixed(1)) : null;
 
       let avgDurationText = "—";
@@ -292,7 +262,7 @@ router.get("/dashboard/branch-installation-ranking", requireAuth, async (req, re
       // Score for ranking
       let score = 0;
       if (totalInstalled > 0) {
-        score = onTimeRate * 10 - (avgDurationHours ? Math.min(avgDurationHours, 168) : 50);
+        score = onTimeRate * 10 - (avgDurationHours != null ? Math.min(avgDurationHours, 168) : 50);
       }
 
       return {
@@ -331,7 +301,7 @@ router.get("/dashboard/branch-installation-ranking", requireAuth, async (req, re
         avgOnTimeRate: Math.round(
           rankedWithPosition.filter(r => r.totalInstalled > 0).reduce((acc, r) => acc + r.onTimeRate, 0) /
           Math.max(1, rankedWithPosition.filter(r => r.totalInstalled > 0).length)
-        ) || 100,
+        ),
       }
     });
   } catch (err: any) {
@@ -341,8 +311,16 @@ router.get("/dashboard/branch-installation-ranking", requireAuth, async (req, re
 });
 
 // GET /dashboard/stock-health
-router.get("/dashboard/stock-health", requireAuth, async (_req, res): Promise<void> => {
-  res.json({ aman: 0, menipis: 0, kritis: 0, habis: 0, overstock: 0 });
+async function stockHealth(req) {
+  const [counts] = await db.select({
+    aman: sql`count(*) filter (where ${availableStock} > ${branchStocksTable.minimumStock})`.mapWith(Number),
+    menipis: sql`count(*) filter (where ${availableStock} between 1 and ${branchStocksTable.minimumStock})`.mapWith(Number),
+    habis: sql`count(*) filter (where ${availableStock} = 0)`.mapWith(Number),
+  }).from(branchStocksTable).where(scope(req, branchStocksTable.branchId));
+  return counts;
+}
+router.get("/dashboard/stock-health", requireAuth, async (req, res): Promise<void> => {
+  res.json({ ...await stockHealth(req), kritis: 0, overstock: 0 });
 });
 
 // GET /dashboard/aging
@@ -351,29 +329,19 @@ router.get("/dashboard/aging", requireAuth, async (_req, res): Promise<void> => 
 });
 
 // GET /dashboard/exceptions
-router.get("/dashboard/exceptions", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/exceptions", requireAuth, async (req, res): Promise<void> => {
   try {
-    const slaDeadline = new Date();
-    slaDeadline.setDate(slaDeadline.getDate() - SLA_DAYS);
-
-    const [overdueResult] = await db.select({ count: sql<number>`count(*)` })
-      .from(materialTrackingTable)
-      .where(and(
-        lt(materialTrackingTable.createdAt, slaDeadline),
-        sql`${materialTrackingTable.status} NOT IN ('TERVERIFIKASI', 'SELESAI')`
-      ));
-
-    const [mismatchResult] = await db.select({ count: sql<number>`count(*)` })
-      .from(installationEvidenceTable)
-      .where(eq(installationEvidenceTable.locationMismatch, true));
-
-    const [rejectedResult] = await db.select({ count: sql<number>`count(*)` })
-      .from(installationEvidenceTable)
-      .where(eq(installationEvidenceTable.status, "DITOLAK"));
-
-    const [pendingVerif] = await db.select({ count: sql<number>`count(*)` })
-      .from(installationEvidenceTable)
-      .where(eq(installationEvidenceTable.status, "PENDING"));
+    const [units, stock, [evidence]] = await Promise.all([
+      loadProgress(db, scope(req, materialTrackingTable.branchId)),
+      stockHealth(req),
+      db.select({
+        locationMismatch: sql`count(*) filter (where ${installationMismatch})`.mapWith(Number),
+        evidenceRejected: sql`count(*) filter (where ${installationEvidenceTable.status} = 'DITOLAK')`.mapWith(Number),
+        waitingVerification: sql`count(*) filter (where ${installationEvidenceTable.status} = 'PENDING')`.mapWith(Number),
+      }).from(installationEvidenceTable)
+        .innerJoin(installationAllocationsTable, eq(installationAllocationsTable.id, installationEvidenceTable.allocationId))
+        .where(scope(req, installationEvidenceTable.branchId)),
+    ]);
 
     // Selisih pemasangan yang wajib diretur ke gudang (SLA 7 hari sejak verifikasi)
     const obligationRows = await db.select({
@@ -381,7 +349,9 @@ router.get("/dashboard/exceptions", requireAuth, async (_req, res): Promise<void
       dueAt: installationAllocationsTable.returnDueAt,
     })
       .from(installationAllocationsTable)
+      .innerJoin(materialTrackingTable, eq(materialTrackingTable.id, installationAllocationsTable.trackingId))
       .where(and(
+        scope(req, materialTrackingTable.branchId),
         eq(installationAllocationsTable.status, "VERIFIED"),
         sql`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty} > 0`,
       ));
@@ -394,22 +364,21 @@ router.get("/dashboard/exceptions", requireAuth, async (_req, res): Promise<void
     }
 
     res.json({
-      overdue: Number(overdueResult?.count ?? 0),
-      locationMismatch: Number(mismatchResult?.count ?? 0),
-      evidenceRejected: Number(rejectedResult?.count ?? 0),
-      waitingVerification: Number(pendingVerif?.count ?? 0),
-      stockCritical: 0,
-      stockEmpty: 0,
+      overdue: units.reduce((n, u) => n + (u.slaStatus === "OVERDUE" ? u.waitingQuantity : 0), 0),
+      ...evidence,
+      stockCritical: stock.menipis,
+      stockEmpty: stock.habis,
       returnObligationUnits,
       returnOverdueUnits,
     });
   } catch (err) {
-    res.json({ overdue: 0, locationMismatch: 0, evidenceRejected: 0, waitingVerification: 0, stockCritical: 0, stockEmpty: 0, returnObligationUnits: 0, returnOverdueUnits: 0 });
+    req.log?.error({ err }, "Ringkasan tindak lanjut gagal");
+    res.status(500).json({ error: "Gagal memuat ringkasan tindak lanjut." });
   }
 });
 
 // GET /dashboard/top-outgoing
-router.get("/dashboard/top-outgoing", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/top-outgoing", requireAuth, async (req, res): Promise<void> => {
   try {
     const rows = await db
       .select({
@@ -420,7 +389,7 @@ router.get("/dashboard/top-outgoing", requireAuth, async (_req, res): Promise<vo
       .from(stockOutItemsTable)
       .innerJoin(itemsTable, eq(stockOutItemsTable.itemId, itemsTable.id))
       .innerJoin(stockOutTable, eq(stockOutItemsTable.stockOutId, stockOutTable.id))
-      .where(sql`${stockOutTable.status} IN ('finalized', 'DIKIRIM')`)
+      .where(and(sql`${stockOutTable.status} IN ('finalized', 'DIKIRIM')`, scope(req, stockOutTable.destinationBranchId)))
       .groupBy(stockOutItemsTable.itemId, itemsTable.name)
       .orderBy(sql`SUM(${stockOutItemsTable.quantity}) DESC`)
       .limit(5);
@@ -432,7 +401,7 @@ router.get("/dashboard/top-outgoing", requireAuth, async (_req, res): Promise<vo
 });
 
 // GET /dashboard/activity
-router.get("/dashboard/activity", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/activity", requireRole("ADMIN", "SPI"), async (_req, res): Promise<void> => {
   try {
     const logs = await db
       .select({
@@ -457,7 +426,7 @@ router.get("/dashboard/activity", requireAuth, async (_req, res): Promise<void> 
 });
 
 // GET /dashboard/top-branches
-router.get("/dashboard/top-branches", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/top-branches", requireAuth, async (req, res): Promise<void> => {
   try {
     const rows = await db
       .select({
@@ -467,25 +436,14 @@ router.get("/dashboard/top-branches", requireAuth, async (_req, res): Promise<vo
         itemCount: sql<number>`COALESCE(CAST(COUNT(DISTINCT ${stockOutItemsTable.itemId}) AS INTEGER), 0)`,
       })
       .from(branchesTable)
-      .leftJoin(stockOutTable, eq(branchesTable.id, stockOutTable.destinationBranchId))
+      .leftJoin(stockOutTable, and(eq(branchesTable.id, stockOutTable.destinationBranchId), sql`${stockOutTable.status} IN ('finalized', 'DIKIRIM')`))
       .leftJoin(stockOutItemsTable, eq(stockOutTable.id, stockOutItemsTable.stockOutId))
+      .where(scope(req, branchesTable.id))
       .groupBy(branchesTable.id, branchesTable.name)
       .orderBy(sql`COALESCE(SUM(${stockOutItemsTable.quantity}), 0) DESC`)
       .limit(5);
 
-    let results = rows.filter(r => r.totalQty > 0);
-
-    if (results.length === 0) {
-      const allBranches = await db.select({ branchId: branchesTable.id, branchName: branchesTable.name }).from(branchesTable).limit(5);
-      results = allBranches.map(b => ({
-        branchId: b.branchId,
-        branchName: b.branchName,
-        totalQty: 0,
-        itemCount: 0,
-      }));
-    }
-
-    res.json(results);
+    res.json(rows.filter(r => r.totalQty > 0));
   } catch (err) {
     res.json([]);
   }

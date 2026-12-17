@@ -109,7 +109,7 @@ export function SuratJalanPrintModal({ open, onClose, data }: SuratJalanPrintPro
                     KABUPATEN LOMBOK TENGAH
                   </p>
                   <p className="text-[11px] text-zinc-500 mt-1 leading-tight">
-                    Kantor Pusat Logistik: Jl. Jend. A Yani No 11, Telp: 0821-1400-5005
+                    Bidang Gudang • Jl. Jend. A Yani No 11, Telp: 0821-1400-5005
                   </p>
                 </div>
               </div>
@@ -174,7 +174,7 @@ export function SuratJalanPrintModal({ open, onClose, data }: SuratJalanPrintPro
                 </div>
                 <div className="flex">
                   <span className="w-32 text-zinc-500 font-medium">Petugas Gudang:</span>
-                  <span className="font-medium text-zinc-800">{data.createdByName || "Petugas Logistik"}</span>
+                  <span className="font-medium text-zinc-800">{data.createdByName || "Petugas Gudang"}</span>
                 </div>
                 <div className="flex">
                   <span className="w-32 text-zinc-500 font-medium">Status Pengiriman:</span>

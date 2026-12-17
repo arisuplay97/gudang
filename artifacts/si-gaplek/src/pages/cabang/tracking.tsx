@@ -1,9 +1,12 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { formatDate, escapeHtml } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { TrackingMap } from "@/components/tracking-map";
+import { countdown } from "@/components/dashboard/data";
+import { matchesStage, shipmentDay, shipmentYears, type TrackingItem } from "@/lib/tracking";
 import { useAuth } from "@/lib/auth-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileTrackingView } from "@/components/mobile/mobile-tracking-view";
@@ -43,103 +46,6 @@ import {
   RotateCcw,
   Maximize2,
 } from "lucide-react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-
-// Fix Leaflet marker icons in bundlers
-// @ts-ignore
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
-
-const verifiedMarkerIcon = L.divIcon({
-  className: "gis-radar-marker",
-  html: `
-    <div class="relative flex items-center justify-center w-7 h-7 cursor-pointer group pointer-events-auto">
-      <span class="relative inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-white shadow-md transition-transform duration-150 group-hover:scale-115" style="border: 2.5px solid #059669; box-shadow: 0 2px 5px rgba(0,0,0,0.35);">
-        <span class="w-[7px] h-[7px] rounded-full bg-emerald-600"></span>
-      </span>
-    </div>
-  `,
-  iconSize: [28, 28],
-  iconAnchor: [14, 14],
-  popupAnchor: [0, -14],
-});
-
-function TrackingMapLeaflet({ gisLocations = [] }: { gisLocations?: any[] }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<any>(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    if (!mapInstance.current) {
-      const map = L.map(containerRef.current, { attributionControl: false }).setView([-8.6705, 116.1155], 11);
-      L.tileLayer("https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", {
-        subdomains: ["0", "1", "2", "3"],
-        maxZoom: 20,
-      }).addTo(map);
-      mapInstance.current = map;
-    }
-
-    const map = mapInstance.current;
-    map.eachLayer((layer: any) => {
-      if (layer instanceof L.Marker) {
-        map.removeLayer(layer);
-      }
-    });
-
-    if (Array.isArray(gisLocations)) {
-      gisLocations.forEach((loc: any) => {
-        const lat = parseFloat(loc.verifiedLatitude || loc.latitude);
-        const lon = parseFloat(loc.verifiedLongitude || loc.longitude);
-        if (isNaN(lat) || isNaN(lon)) return;
-
-        L.marker([lat, lon], { icon: verifiedMarkerIcon })
-          .addTo(map)
-          .bindPopup(`
-            <div style="font-size: 12px; line-height: 1.4;">
-              <p style="font-weight: bold; margin: 0 0 2px 0;">${escapeHtml(loc.itemName)}</p>
-              <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">${escapeHtml(loc.itemCode)} · Ref: ${escapeHtml(loc.referenceNo)}</p>
-              <p style="margin: 0;">Cabang: <strong>${escapeHtml(loc.branchName)}</strong></p>
-              <p style="margin: 0;">Kuantitas: <strong>${escapeHtml(loc.allocationQuantity)} unit</strong></p>
-              <p style="color: #059669; font-family: monospace; font-size: 10px; margin: 2px 0 0 0;">GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)}</p>
-            </div>
-          `);
-      });
-    }
-  }, [gisLocations]);
-
-  return <div ref={containerRef} style={{ height: "100%", width: "100%", zIndex: 1 }} />;
-}
-
-interface TrackingItem {
-  id: number;
-  uuid: string;
-  status: string;
-  branchId: number;
-  branchName?: string | null;
-  transactionItemId: number;
-  itemName: string;
-  itemCode: string;
-  referenceNo: string;
-  quantity: number;
-  totalQuantity: number;
-  installedQuantity: number;
-  remainingQuantity: number;
-  isPartial: boolean;
-  slaStatus: string;
-  slaStartAt: string | null;
-  slaDeadlineAt: string | null;
-  receivedAt: string | null;
-  receivedByName?: string | null;
-  receivedByUsername?: string | null;
-  installedAt: string | null;
-  verifiedAt: string | null;
-  createdAt: string;
-}
 
 interface Branch {
   id: number;
@@ -292,13 +198,6 @@ const MONTHS = [
   { value: "12", label: "Desember" },
 ];
 
-const YEARS = [
-  { value: "all", label: "Semua Tahun" },
-  { value: "2026", label: "2026" },
-  { value: "2025", label: "2025" },
-  { value: "2024", label: "2024" },
-];
-
 const STEPS = [
   { key: "BARANG_KELUAR", label: "Keluar Gudang", desc: "Material dirilis dari gudang pusat" },
   { key: "DITERIMA_CABANG", label: "Diterima Cabang", desc: "Surat jalan & QR diverifikasi cabang" },
@@ -311,10 +210,13 @@ export default function CabangTrackingPage() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const isMobile = useIsMobile();
+  const canViewMap = !!user && user.role !== "GUDANG";
 
   // Mode view switcher with persistence
   const [viewMode, setViewMode] = useState<"list" | "table" | "board" | "map">(() => {
-    return (localStorage.getItem("material_tracking_view") as any) || "list";
+    const saved = localStorage.getItem("material_tracking_view");
+    if (canViewMap && (new URLSearchParams(window.location.search).get("view") === "map" || saved === "map")) return "map";
+    return saved === "table" || saved === "board" ? saved : "list";
   });
 
   const handleViewChange = (mode: "list" | "table" | "board" | "map") => {
@@ -337,9 +239,19 @@ export default function CabangTrackingPage() {
   const [pageSize, setPageSize] = useState(15);
 
   // Fetch Tracking Data
-  const { data: trackingResponse, isLoading } = useQuery({
-    queryKey: ["cabang-tracking"],
-    queryFn: () => apiFetch<{ data: TrackingItem[] }>("/api/tracking?limit=1000"),
+  const { data: trackingResponse, isLoading, isError } = useQuery({
+    queryKey: ["cabang-tracking", "list", user?.id, user?.branchId],
+    queryFn: async ({ signal }) => {
+      type Page = { data: TrackingItem[]; pagination: { totalPages: number } };
+      const fetchPage = (page: number) => apiFetch<Page>(`/api/tracking?limit=1000&page=${page}`, { signal });
+      const first = await fetchPage(1);
+      const rows = new Map(first.data.map(row => [row.id, row]));
+      for (let page = 2; page <= first.pagination.totalPages; page++) {
+        for (const row of (await fetchPage(page)).data) rows.set(row.id, row);
+      }
+      return { data: [...rows.values()] };
+    },
+    refetchOnMount: "always",
   });
 
   // Fetch Branches for filter
@@ -356,13 +268,6 @@ export default function CabangTrackingPage() {
     return [];
   }, [branchesResponse]);
 
-  // Fetch GIS Locations for Map View (Verified only according to PRD Section 8)
-  const { data: gisLocations } = useQuery({
-    queryKey: ["gis-material-locations"],
-    queryFn: () => apiFetch<any[]>("/api/gis/material-locations"),
-    enabled: viewMode === "map",
-  });
-
   // Fetch Detail Data for active modal
   const { data: detailData, isLoading: isDetailLoading, refetch: refetchDetail } = useQuery({
     queryKey: ["tracking-detail", selectedTrackingUuid],
@@ -375,16 +280,12 @@ export default function CabangTrackingPage() {
     if (Array.isArray(trackingResponse?.data)) list = trackingResponse.data;
     else if (Array.isArray(trackingResponse)) list = trackingResponse as any;
 
-    // Strict Branch Lockdown: CABANG users can ONLY see their own branch!
     if (user?.role === "CABANG") {
-      list = list.filter((item) => {
-        if (user.branchId && item.branchId && item.branchId !== user.branchId) return false;
-        if (user.branchName && item.branchName && !item.branchName.toLowerCase().includes(user.branchName.toLowerCase())) return false;
-        return true;
-      });
+      return list.filter(item => item.branchId === user.branchId);
     }
     return list;
   }, [trackingResponse, user]);
+  const years = useMemo(() => shipmentYears(rawList), [rawList]);
 
   const selectedTrackingItem = useMemo(() => {
     if (!selectedTrackingUuid) return null;
@@ -393,12 +294,12 @@ export default function CabangTrackingPage() {
 
   // KPI Calculations
   const kpis = useMemo(() => {
-    const total = rawList.length;
-    const waitingReceive = rawList.filter((t) => t.status === "MENUNGGU_DITERIMA").length;
-    const installed = rawList.filter((t) => t.status === "MENUNGGU_PEMASANGAN" || t.status === "TERPASANG").length;
-    const waitingVerification = rawList.filter((t) => t.status === "MENUNGGU_VERIFIKASI").length;
-    const overdue = rawList.filter((t) => t.slaStatus === "OVERDUE").length;
-    return { total, waitingReceive, installed, waitingVerification, overdue };
+    const total = rawList.reduce((n, t) => n + t.totalQuantity, 0);
+    const waitingReceive = rawList.reduce((n, t) => n + (t.receivedAt ? 0 : t.totalQuantity), 0);
+    const waiting = rawList.reduce((n, t) => n + t.waitingQuantity, 0);
+    const waitingVerification = rawList.reduce((n, t) => n + (t.receivedAt ? t.totalQuantity - t.waitingQuantity - t.verifiedQuantity - t.verifiedReturns : 0), 0);
+    const overdue = rawList.reduce((n, t) => n + (t.slaStatus === "OVERDUE" ? t.waitingQuantity : 0), 0);
+    return { total, waitingReceive, waiting, waitingVerification, overdue };
   }, [rawList]);
 
   // Filtered List based on Search, Status, Month, Year, and Branch
@@ -415,25 +316,12 @@ export default function CabangTrackingPage() {
         if (!matches) return false;
       }
 
-      // 2. Status
-      if (statusFilter !== "all" && item.status !== statusFilter) {
-        return false;
-      }
+      if (!matchesStage(item, statusFilter)) return false;
 
-      // 3. Month Filter
-      if (monthFilter !== "all") {
-        const itemDate = new Date(item.createdAt);
-        if (itemDate.getMonth() + 1 !== parseInt(monthFilter)) {
-          return false;
-        }
-      }
-
-      // 4. Year Filter
-      if (yearFilter !== "all") {
-        const itemDate = new Date(item.createdAt);
-        if (itemDate.getFullYear() !== parseInt(yearFilter)) {
-          return false;
-        }
+      if (monthFilter !== "all" || yearFilter !== "all") {
+        const day = shipmentDay(item);
+        if (monthFilter !== "all" && +day.slice(5, 7) !== +monthFilter) return false;
+        if (yearFilter !== "all" && day.slice(0, 4) !== yearFilter) return false;
       }
 
       // 5. Branch Filter
@@ -467,6 +355,8 @@ export default function CabangTrackingPage() {
     monthFilter !== "all" ||
     yearFilter !== "all" ||
     branchFilter !== "all";
+  const mapAllocations = useMemo(() => hasActiveFilters ? filteredList.flatMap(item => item.allocationIds) : undefined,
+    [filteredList, hasActiveFilters]);
 
   const resetFilters = () => {
     setSearchTerm("");
@@ -519,7 +409,7 @@ export default function CabangTrackingPage() {
     }
   };
 
-  // Format durasi keterlambatan SLA
+  // Durasi keterlambatan pemasangan
   const formatOverdueDuration = (deadline?: string | null) => {
     if (!deadline) return "";
     const diffMs = Date.now() - new Date(deadline).getTime();
@@ -533,36 +423,35 @@ export default function CabangTrackingPage() {
     } else if (days > 0) {
       return `${days} hari`;
     } else {
-      return `${hours} Jam`;
+      return hours ? `${hours} jam` : "kurang dari 1 jam";
     }
   };
 
-  // Restrained SLA badge
-  const getSlaIndicator = (slaStatus: string, deadline?: string | null) => {
+  const getSlaIndicator = (slaStatus: string | null, deadline?: string | null) => {
     switch (slaStatus) {
       case "NORMAL":
         return (
           <span className="text-muted-foreground text-xs flex items-center gap-1 font-mono">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> SLA Normal
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> {countdown(deadline)}
           </span>
         );
       case "WARNING":
         return (
           <span className="text-amber-600 dark:text-amber-400 text-xs flex items-center gap-1 font-mono">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> &lt; 48 Jam
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> {countdown(deadline)}
           </span>
         );
       case "KRITIS":
         return (
           <span className="text-rose-600 dark:text-rose-400 text-xs flex items-center gap-1 font-mono font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" /> &lt; 24 Jam
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> {countdown(deadline)}
           </span>
         );
       case "OVERDUE": {
         const overdueText = formatOverdueDuration(deadline);
         return (
           <Badge variant="outline" className="border-rose-500/40 text-rose-600 dark:text-rose-400 bg-rose-50/40 dark:bg-rose-950/30 text-[10px] font-mono">
-            {overdueText ? `SLA Terlewat ${overdueText}` : "SLA Terlewat"}
+            {overdueText ? `Telat ${overdueText}` : "Telat"}
           </Badge>
         );
       }
@@ -593,7 +482,7 @@ export default function CabangTrackingPage() {
   // Export Table View to CSV
   const exportToCSV = () => {
     if (filteredList.length === 0) return;
-    const headers = ["Nama Material", "Kode", "No Ref", "Cabang", "Total Qty", "Terpasang", "Sisa", "Status", "SLA"];
+    const headers = ["Nama Material", "Kode", "No Ref", "Cabang", "Total Qty", "Terpasang", "Perlu dipasang", "Untuk retur", "Sudah diretur", "Status", "Batas Waktu"];
     const rows = filteredList.map((t) => [
       `"${t.itemName}"`,
       `"${t.itemCode}"`,
@@ -601,9 +490,11 @@ export default function CabangTrackingPage() {
       `"${t.branchName || "-"}"`,
       t.totalQuantity,
       t.installedQuantity,
-      t.remainingQuantity,
+      t.waitingQuantity,
+      t.returnQuantity,
+      t.returnedQuantity,
       `"${t.status}"`,
-      `"${t.slaStatus}"`,
+      `"${t.slaStatus && t.slaDeadlineAt ? new Date(t.slaDeadlineAt).toLocaleString("id-ID", { timeZone: "Asia/Makassar" }) + " WITA" : "-"}"`,
     ]);
     const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
@@ -615,6 +506,7 @@ export default function CabangTrackingPage() {
     document.body.removeChild(link);
   };
 
+  if (isError && !trackingResponse) return <p role="alert" className="p-6">Pelacakan gagal dimuat. Coba muat ulang halaman.</p>;
   if (isMobile) {
     return <MobileTrackingView items={filteredList} isLoading={isLoading} />;
   }
@@ -640,7 +532,7 @@ export default function CabangTrackingPage() {
             className="h-8 gap-1.5 text-xs font-medium rounded-md shadow-xs"
             onClick={() => handleViewChange("list")}
           >
-            <List className="w-3.5 h-3.5" /> List
+            <List className="w-3.5 h-3.5" /> Daftar
           </Button>
           <Button
             variant={viewMode === "table" ? "secondary" : "ghost"}
@@ -648,7 +540,7 @@ export default function CabangTrackingPage() {
             className="h-8 gap-1.5 text-xs font-medium rounded-md shadow-xs"
             onClick={() => handleViewChange("table")}
           >
-            <TableIcon className="w-3.5 h-3.5" /> Table
+            <TableIcon className="w-3.5 h-3.5" /> Tabel
           </Button>
           <Button
             variant={viewMode === "board" ? "secondary" : "ghost"}
@@ -656,39 +548,32 @@ export default function CabangTrackingPage() {
             className="h-8 gap-1.5 text-xs font-medium rounded-md shadow-xs"
             onClick={() => handleViewChange("board")}
           >
-            <Kanban className="w-3.5 h-3.5" /> Board
+            <Kanban className="w-3.5 h-3.5" /> Papan
           </Button>
+          {canViewMap && (
+            <Button variant={viewMode === "map" ? "secondary" : "ghost"} size="sm"
+              className="h-8 gap-1.5 text-xs font-medium" onClick={() => handleViewChange("map")}>
+              <MapIcon className="size-3.5" /> Peta
+            </Button>
+          )}
         </div>
       </div>
 
       {/* ─── Clean Executive KPI Cards (No Rainbow Colors) ─── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {[
-          { label: "Total Material", count: kpis.total, filterVal: "all", icon: Layers },
+          { label: "Total Unit", count: kpis.total, filterVal: "all", icon: Layers },
           { label: "Menunggu Terima", count: kpis.waitingReceive, filterVal: "MENUNGGU_DITERIMA", icon: Clock },
-          { label: "Alokasi / Pasang", count: kpis.installed, filterVal: "MENUNGGU_PEMASANGAN", icon: Package },
+          { label: "Perlu Dipasang", count: kpis.waiting, filterVal: "WAITING", icon: Package },
           { label: "Verifikasi SPI", count: kpis.waitingVerification, filterVal: "MENUNGGU_VERIFIKASI", icon: ShieldCheck },
-          { label: "Melewati Batas SLA", count: kpis.overdue, filterVal: "OVERDUE", icon: ShieldAlert },
+          { label: "Telat / Lewat Batas", count: kpis.overdue, filterVal: "OVERDUE", icon: ShieldAlert },
         ].map((card) => {
-          const isActive =
-            card.filterVal === "all"
-              ? statusFilter === "all"
-              : card.filterVal === "OVERDUE"
-              ? false
-              : statusFilter === card.filterVal;
+          const isActive = statusFilter === card.filterVal;
 
           return (
             <Card
               key={card.label}
-              onClick={() => {
-                if (card.filterVal === "all") setStatusFilter("all");
-                else if (card.filterVal === "OVERDUE") {
-                  // toggle overdue
-                  setStatusFilter("all");
-                } else {
-                  setStatusFilter(statusFilter === card.filterVal ? "all" : card.filterVal);
-                }
-              }}
+              onClick={() => setStatusFilter(isActive ? "all" : card.filterVal)}
               className={`cursor-pointer transition-all bg-card hover:shadow-md shadow-xs ${
  isActive ?"bg-primary/[0.04] shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]":""
  }`}
@@ -731,6 +616,8 @@ export default function CabangTrackingPage() {
               <SelectItem value="MENUNGGU_DITERIMA">Menunggu Diterima</SelectItem>
               <SelectItem value="DITERIMA_CABANG">Diterima Cabang</SelectItem>
               <SelectItem value="MENUNGGU_PEMASANGAN">Alokasi Titik</SelectItem>
+              <SelectItem value="WAITING">Perlu Dipasang</SelectItem>
+              <SelectItem value="OVERDUE">Telat Dipasang</SelectItem>
               <SelectItem value="MENUNGGU_VERIFIKASI">Menunggu Verifikasi</SelectItem>
               <SelectItem value="TERVERIFIKASI">Terverifikasi (GIS)</SelectItem>
             </SelectContent>
@@ -756,11 +643,8 @@ export default function CabangTrackingPage() {
               <SelectValue placeholder="Tahun" />
             </SelectTrigger>
             <SelectContent>
-              {YEARS.map((y) => (
-                <SelectItem key={y.value} value={y.value}>
-                  {y.label}
-                </SelectItem>
-              ))}
+              <SelectItem value="all">Semua Tahun</SelectItem>
+              {years.map(year => <SelectItem key={year} value={year}>{year}</SelectItem>)}
             </SelectContent>
           </Select>
 
@@ -884,7 +768,9 @@ export default function CabangTrackingPage() {
                         </div>
                         <Progress value={pct} className="h-1.5" />
                         <p className="text-[11px] text-muted-foreground font-mono truncate">
-                          {track.totalQuantity} dikirim · {track.installedQuantity} terpasang · {track.remainingQuantity} sisa
+                          {track.totalQuantity} dikirim · {track.installedQuantity} terpasang · {track.waitingQuantity} perlu dipasang
+                          {track.returnQuantity > 0 && ` · ${track.returnQuantity} untuk retur`}
+                          {track.returnedQuantity > 0 && ` · ${track.returnedQuantity} sudah diretur`}
                         </p>
                       </div>
 
@@ -953,9 +839,9 @@ export default function CabangTrackingPage() {
                   <TableHead className="text-xs">Cabang</TableHead>
                   <TableHead className="text-right text-xs">Qty</TableHead>
                   <TableHead className="text-right text-xs">Terpasang</TableHead>
-                  <TableHead className="text-right text-xs">Sisa</TableHead>
+                  <TableHead className="text-right text-xs">Perlu dipasang</TableHead>
                   <TableHead className="text-center text-xs">Status</TableHead>
-                  <TableHead className="text-center text-xs">SLA</TableHead>
+                  <TableHead className="text-center text-xs">Batas Waktu</TableHead>
                   <TableHead className="text-xs">Tanggal</TableHead>
                   <TableHead className="text-right text-xs">Aksi</TableHead>
                 </TableRow>
@@ -1002,7 +888,7 @@ export default function CabangTrackingPage() {
                         {t.installedQuantity}
                       </TableCell>
                       <TableCell className="text-right font-mono text-muted-foreground">
-                        {t.remainingQuantity}
+                        {t.waitingQuantity}
                       </TableCell>
                       <TableCell className="text-center">{getStatusBadge(t.status)}</TableCell>
                       <TableCell className="text-center">{getSlaIndicator(t.slaStatus, t.slaDeadlineAt)}</TableCell>
@@ -1127,36 +1013,7 @@ export default function CabangTrackingPage() {
       )}
 
       {/* ────────────────────────────────────────────────────────── */}
-      {/* ─── 4. MAP VIEW (VERIFIED GIS ONLY) ────────────────────── */}
-      {/* ────────────────────────────────────────────────────────── */}
-      {viewMode === "map" && (
-        <Card className="overflow-hidden p-0">
-          <div className="p-3 bg-muted/60 border-b flex justify-between items-center text-xs">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-emerald-600" />
-              <span className="font-semibold text-foreground">
-                Peta Titik Pemasangan Terverifikasi (GIS Resmi)
-              </span>
-            </div>
-            <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-300 bg-emerald-50 dark:bg-emerald-950/20">
-              {gisLocations?.length || 0} Titik Terverifikasi
-            </Badge>
-          </div>
-
-          <div className="h-[500px] w-full relative">
-            <style>{`
-              .gis-radar-marker {
-                background: transparent !important;
-                border: none !important;
-                display: flex !important;
-                align-items: center !important;
-                justify-content: center !important;
-              }
-            `}</style>
-            <TrackingMapLeaflet gisLocations={gisLocations} />
-          </div>
-        </Card>
-      )}
+      {canViewMap && viewMode === "map" && <TrackingMap allocationIds={mapAllocations} />}
 
       {/* ────────────────────────────────────────────────────────── */}
       {/* ─── 5. DETAIL MATERIAL JOURNEY MODAL ───────────────────── */}
@@ -1246,7 +1103,7 @@ export default function CabangTrackingPage() {
                             <div>
                               <span className="text-[11px] text-muted-foreground block">Total Keluar:</span>
                               <strong className="text-foreground text-xs">
-                                {modalItem?.quantity ?? modalSummary?.totalQuantity ?? "—"} unit
+                                {modalSummary?.totalQuantity ?? modalItem?.quantity ?? "—"} unit
                               </strong>
                             </div>
                             <div>

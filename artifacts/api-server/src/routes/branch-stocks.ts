@@ -14,6 +14,7 @@ import {
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../lib/auth";
 import { rateLimit } from "../lib/security";
+import { installationUsage, reservedForReturn, stockBalance } from "../lib/installation";
 
 const router: IRouter = Router();
 
@@ -60,7 +61,8 @@ router.get("/branch-stocks", requireAuth, async (req, res): Promise<void> => {
     let branchId = req.query.branchId ? parseInt(req.query.branchId as string) : null;
     
     // Jika user adalah role CABANG dan tidak ada filter admin, batasi ke cabangnya sendiri
-    if (req.session.userRole === "CABANG" && req.session.branchId) {
+    if (req.session.userRole === "CABANG") {
+      if (!req.session.branchId) { res.status(403).json({ error: "Akun belum terhubung ke cabang." }); return; }
       branchId = req.session.branchId;
     }
 
@@ -82,24 +84,11 @@ router.get("/branch-stocks", requireAuth, async (req, res): Promise<void> => {
         categoryName: categoriesTable.name,
         unitName: unitsTable.name,
         quantity: branchStocksTable.quantity,
+        reservedForReturn,
         minimumStock: sql<number>`COALESCE(${branchStocksTable.minimumStock}, 5)`,
         maximumStock: sql<number>`COALESCE(${branchStocksTable.maximumStock}, 100)`,
-        usage30d: sql<number>`COALESCE((
-          SELECT SUM(bsm.quantity)::int
-          FROM branch_stock_movements bsm
-          WHERE bsm.branch_id = ${branchStocksTable.branchId}
-            AND bsm.item_id = ${branchStocksTable.itemId}
-            AND bsm.movement_type = 'INSTALLATION'
-            AND bsm.movement_date >= NOW() - INTERVAL '30 days'
-        ), 0)`,
-        usage7d: sql<number>`COALESCE((
-          SELECT SUM(bsm.quantity)::int
-          FROM branch_stock_movements bsm
-          WHERE bsm.branch_id = ${branchStocksTable.branchId}
-            AND bsm.item_id = ${branchStocksTable.itemId}
-            AND bsm.movement_type = 'INSTALLATION'
-            AND bsm.movement_date >= NOW() - INTERVAL '7 days'
-        ), 0)`,
+        usage30d: installationUsage(30),
+        usage7d: installationUsage(7),
         updatedAt: branchStocksTable.updatedAt,
       })
       .from(branchStocksTable)
@@ -111,16 +100,11 @@ router.get("/branch-stocks", requireAuth, async (req, res): Promise<void> => {
       .orderBy(branchesTable.name, itemsTable.name);
 
     const enrichedRows = rows.map((r) => {
-      const usage30d = Number(r.usage30d) || 0;
-      const usage7d = Number(r.usage7d) || 0;
-      const dailyBurnRate = Math.round((usage30d / 30) * 100) / 100;
-      const runoutDays = dailyBurnRate > 0 ? Math.round(Number(r.quantity) / dailyBurnRate) : null;
+      const balance = stockBalance(r);
       return {
-        ...r,
-        usage30d,
-        usage7d,
-        dailyBurnRate,
-        runoutDays,
+        ...balance,
+        dailyBurnRate: Math.round((r.usage30d / 30) * 100) / 100,
+        runoutDays: r.usage30d > 0 ? Math.round(balance.availableQuantity * 30 / r.usage30d) : null,
       };
     });
 
@@ -138,7 +122,16 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
   try {
     const code = req.query.code ? String(req.query.code).trim().slice(0, 100) : "";
     const parsedBranchId = req.query.branchId ? parseInt(req.query.branchId as string) : NaN;
-    const branchId = Number.isInteger(parsedBranchId) ? parsedBranchId : null;
+    const scoped = req.session?.userRole === "CABANG";
+    if (scoped && !req.session.branchId) {
+      res.status(403).json({ error: "Akun belum terhubung ke cabang." });
+      return;
+    }
+    const branchId = scoped ? req.session.branchId : Number.isInteger(parsedBranchId) ? parsedBranchId : null;
+    if (scoped && parsedBranchId && parsedBranchId !== branchId) {
+      res.status(403).json({ error: "Label QR ini milik cabang lain." });
+      return;
+    }
     const isLoggedIn = Boolean(req.session?.userId);
 
     if (!code) {
@@ -172,6 +165,8 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
         branchId: branchStocksTable.branchId,
         branchName: branchesTable.name,
         quantity: branchStocksTable.quantity,
+        reservedForReturn,
+        ...(isLoggedIn && { usage: installationUsage(30) }),
         minimumStock: sql<number>`COALESCE(${branchStocksTable.minimumStock}, 5)`,
         maximumStock: sql<number>`COALESCE(${branchStocksTable.maximumStock}, 100)`,
         updatedAt: branchStocksTable.updatedAt,
@@ -182,9 +177,13 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
         branchId
           ? and(eq(branchStocksTable.itemId, item.id), eq(branchStocksTable.branchId, branchId))
           : eq(branchStocksTable.itemId, item.id)
-      );
+      ).limit(2);
 
-    const currentStock = stocks[0] || null;
+    if (stocks.length > 1) {
+      res.status(400).json({ error: "Barang ada di beberapa cabang. Pindai label rak yang memuat cabang." });
+      return;
+    }
+    const currentStock = stocks[0] ? stockBalance(stocks[0]) : null;
 
     let usage30d = 0;
     let dailyBurnRate = 0;
@@ -192,23 +191,9 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
     let recentMovements: any[] = [];
 
     if (currentStock && isLoggedIn) {
-      const [u30] = await db
-        .select({
-          total: sql<number>`COALESCE(SUM(${branchStockMovementsTable.quantity})::int, 0)`,
-        })
-        .from(branchStockMovementsTable)
-        .where(
-          and(
-            eq(branchStockMovementsTable.branchId, currentStock.branchId),
-            eq(branchStockMovementsTable.itemId, item.id),
-            eq(branchStockMovementsTable.movementType, "INSTALLATION"),
-            gte(branchStockMovementsTable.movementDate, sql`NOW() - INTERVAL '30 days'`)
-          )
-        );
-
-      usage30d = Number(u30?.total) || 0;
+      usage30d = currentStock.usage ?? 0;
       dailyBurnRate = Math.round((usage30d / 30) * 100) / 100;
-      runoutDays = dailyBurnRate > 0 ? Math.round(Number(currentStock.quantity) / dailyBurnRate) : null;
+      runoutDays = usage30d > 0 ? Math.round(currentStock.availableQuantity * 30 / usage30d) : null;
 
       recentMovements = await db
         .select({
@@ -233,7 +218,7 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
 
     res.json({
       item,
-      stock: currentStock,
+      stock: currentStock ? { ...currentStock, usage: undefined } : null,
       analytics: {
         usage30d,
         dailyBurnRate,
@@ -251,14 +236,15 @@ router.get("/branch-stocks/quick-scan", rateLimit({ name: "quick-scan", max: 30,
 router.get("/branch-stocks/summary", requireAuth, async (req, res): Promise<void> => {
   try {
     let userBranchId = req.query.branchId ? parseInt(req.query.branchId as string) : null;
-    if (req.session.userRole === "CABANG" && req.session.branchId) {
+    if (req.session.userRole === "CABANG") {
+      if (!req.session.branchId) { res.status(403).json({ error: "Akun belum terhubung ke cabang." }); return; }
       userBranchId = req.session.branchId;
     }
 
     const allBranches = await db
       .select({ id: branchesTable.id, name: branchesTable.name })
       .from(branchesTable)
-      .where(eq(branchesTable.status, "active"))
+      .where(and(eq(branchesTable.status, "active"), userBranchId ? eq(branchesTable.id, userBranchId) : undefined))
       .orderBy(branchesTable.name);
 
     const stockRows = await db
@@ -271,6 +257,7 @@ router.get("/branch-stocks/summary", requireAuth, async (req, res): Promise<void
         categoryName: categoriesTable.name,
         unitName: unitsTable.name,
         quantity: branchStocksTable.quantity,
+        reservedForReturn,
         minimumStock: branchStocksTable.minimumStock,
       })
       .from(branchStocksTable)
@@ -278,20 +265,21 @@ router.get("/branch-stocks/summary", requireAuth, async (req, res): Promise<void
       .innerJoin(itemsTable, eq(branchStocksTable.itemId, itemsTable.id))
       .leftJoin(categoriesTable, eq(itemsTable.categoryId, categoriesTable.id))
       .leftJoin(unitsTable, eq(itemsTable.unitId, unitsTable.id))
+      .where(and(eq(branchesTable.status, "active"), userBranchId ? eq(branchStocksTable.branchId, userBranchId) : undefined))
       .orderBy(branchesTable.name, itemsTable.name);
 
-    // Grouping by branch
     const branchSummaries = allBranches
-      .filter(b => !userBranchId || b.id === userBranchId)
       .map(branch => {
-        const branchItems = stockRows.filter(s => s.branchId === branch.id);
+        const branchItems = stockRows.filter(s => s.branchId === branch.id).map(stockBalance);
         const totalQuantity = branchItems.reduce((acc, curr) => acc + (curr.quantity || 0), 0);
-        const lowStockCount = branchItems.filter(s => s.quantity <= (s.minimumStock || 5)).length;
+        const lowStockCount = branchItems.filter(s => s.availableQuantity <= (s.minimumStock ?? 5)).length;
         return {
           branchId: branch.id,
           branchName: branch.name,
           itemCount: branchItems.length,
           totalQuantity,
+          availableQuantity: branchItems.reduce((n, s) => n + s.availableQuantity, 0),
+          reservedForReturn: branchItems.reduce((n, s) => n + s.reservedForReturn, 0),
           lowStockCount,
           items: branchItems,
         };
@@ -302,6 +290,8 @@ router.get("/branch-stocks/summary", requireAuth, async (req, res): Promise<void
     res.json({
       totalBranches: allBranches.length,
       totalQuantityAllBranches: totalSystemQuantity,
+      availableQuantity: branchSummaries.reduce((n, s) => n + s.availableQuantity, 0),
+      reservedForReturn: branchSummaries.reduce((n, s) => n + s.reservedForReturn, 0),
       branchSummaries,
     });
   } catch (error: any) {
@@ -409,6 +399,7 @@ router.get("/branch-stocks/:branchId/:itemId/ledger", requireAuth, async (req, r
         categoryName: categoriesTable.name,
         unitName: unitsTable.name,
         quantity: branchStocksTable.quantity,
+        reservedForReturn,
         minimumStock: branchStocksTable.minimumStock,
         updatedAt: branchStocksTable.updatedAt,
       })
@@ -462,7 +453,7 @@ router.get("/branch-stocks/:branchId/:itemId/ledger", requireAuth, async (req, r
     const totalOut = movements.filter(m => m.direction === "out").reduce((acc, m) => acc + (m.quantity || 0), 0);
 
     res.json({
-      stockInfo: stockRow || null,
+      stockInfo: stockRow ? stockBalance(stockRow) : null,
       summary: {
         currentBalance: stockRow ? stockRow.quantity : 0,
         totalIn,

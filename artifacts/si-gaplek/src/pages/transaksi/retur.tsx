@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
+import { useSearchParams } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { apiFetch } from "@/lib/api";
@@ -17,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Eye, Trash2, RotateCcw, FolderOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuth } from "@/lib/auth-context";
 import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter, FormSection, Field, QtyStepper, MaterialPicker, EmptySlot } from "@/components/form-kit";
 import { RotateCcw as FormHeaderIcon } from "lucide-react";
 
@@ -55,33 +57,52 @@ interface Warehouse {
   name: string;
 }
 
+interface Obligation {
+  allocationId: number;
+  itemId: number;
+  itemName: string;
+  itemCode: string;
+  unitPrice: number | string;
+  outstandingQty: number;
+  branchName: string;
+  referenceNo: string;
+  returnDueAt: string | null;
+  daysLeft: number | null;
+  overdue: boolean;
+}
+
+const todayWita = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Makassar" });
+
 interface ItemEntry {
   itemId: number;
   allocationId?: number | null;
+  maxQty?: number;
   quantity: number;
   condition: string;
   unitPrice: number;
   serialNumber: string | null;
   notes: string | null;
-  _item?: Item;
+  _item?: Pick<Item, "name" | "code">;
 }
 
 export default function ReturPage() {
   const isMobile = useIsMobile();
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewId, setViewId] = useState<number | null>(null);
   const [form, setForm] = useState({
     type: "from_field",
     warehouseId: "",
     notes: "",
-    transactionDate: new Date().toISOString().split("T")[0],
+    transactionDate: todayWita(),
   });
   const [items, setItems_] = useState<ItemEntry[]>([]);
   const { toast } = useToast();
   const qc = useQueryClient();
 
   const { data: returnsData, isLoading } = useQuery({
-    queryKey: ["returns"],
+    queryKey: ["returns", user?.id],
     queryFn: () => apiFetch<Return[] | { data: Return[] }>("/api/returns"),
   });
 
@@ -90,18 +111,11 @@ export default function ReturPage() {
     queryFn: () => apiFetch<Item[] | { data: Item[] }>("/api/items?limit=100"),
   });
 
-  const { data: obligationsData } = useQuery({
-    queryKey: ["return-obligations"],
-    queryFn: () => apiFetch<any[] | { data: any[] }>("/api/branch/return-obligations"),
+  const { data: obligations, isError: failedObligations, isFetching: refreshingObligations } = useQuery({
+    queryKey: ["return-obligations", user?.id],
+    queryFn: () => apiFetch<Obligation[]>("/api/branch/return-obligations"),
+    refetchOnMount: "always",
   });
-
-  const obligations: any[] = useMemo(() => {
-    if (Array.isArray(obligationsData)) return obligationsData;
-    if (obligationsData && typeof obligationsData === "object" && Array.isArray((obligationsData as any).data)) {
-      return (obligationsData as any).data;
-    }
-    return [];
-  }, [obligationsData]);
 
   const { data: warehousesData } = useQuery({
     queryKey: ["warehouses"],
@@ -162,6 +176,9 @@ export default function ReturPage() {
       qc.invalidateQueries({ queryKey: ["returns"] });
       qc.invalidateQueries({ queryKey: ["items"] });
       qc.invalidateQueries({ queryKey: ["return-obligations"] });
+      for (const key of ["branch-stocks", "dashboard", "notifications", "cabang-tracking", "cabang-allocations"]) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
       setDialogOpen(false);
       toast({ title: "Retur berhasil disimpan" });
     },
@@ -174,24 +191,36 @@ export default function ReturPage() {
       type: "from_field",
       warehouseId: "",
       notes: "",
-      transactionDate: new Date().toISOString().split("T")[0],
+      transactionDate: todayWita(),
     });
     setDialogOpen(true);
   };
 
-  const startObligationReturn = (ob: any) => {
-    const item = allItems.find((i) => i.id === ob.itemId);
-    setItems_(item
-      ? [{ itemId: ob.itemId, allocationId: ob.allocationId, quantity: ob.outstandingQty, condition: "good", unitPrice: parseFloat(String(item.unitPrice ?? 0)) || 0, serialNumber: null, notes: null, _item: item }]
-      : []);
+  const startObligationReturn = useCallback((ob: Obligation) => {
+    setItems_([{
+      itemId: ob.itemId, allocationId: ob.allocationId, quantity: ob.outstandingQty, maxQty: ob.outstandingQty,
+      condition: "good", unitPrice: Number(ob.unitPrice) || 0, serialNumber: null, notes: null,
+      _item: { name: ob.itemName, code: ob.itemCode },
+    }]);
     setForm({
       type: "from_field",
       warehouseId: "",
-      notes: `Retur selisih pemasangan (${ob.referenceNo ?? ""})`,
-      transactionDate: new Date().toISOString().split("T")[0],
+      notes: `Retur selisih pemasangan ${ob.referenceNo} · Titik #${ob.allocationId}`,
+      transactionDate: todayWita(),
     });
     setDialogOpen(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    const id = params.get("allocationId");
+    if (!id || !obligations || refreshingObligations || failedObligations) return;
+    const selected = obligations.find(ob => String(ob.allocationId) === id);
+    if (selected) startObligationReturn(selected);
+    else toast({ title: "Titik ini sudah diretur atau tidak ada di daftar wajib retur." });
+    const next = new URLSearchParams(params);
+    next.delete("allocationId");
+    setParams(next, { replace: true });
+  }, [params, setParams, obligations, refreshingObligations, failedObligations, startObligationReturn, toast]);
 
   const addPickedItem = (item: Item) => {
     setItems_((prev) => [
@@ -214,6 +243,33 @@ export default function ReturPage() {
   // "Ke Supplier" hanya untuk menampilkan data lama; retur baru selalu dari lapangan.
   const typeLabel = (t: string) => (t === "from_field" ? "Dari Lapangan" : "Ke Supplier");
   const conditionLabel = (c: string) => (c === "good" ? "Baik" : "Rusak");
+  const obligationsPanel = failedObligations ? (
+    <p role="alert" className="text-sm text-destructive">Daftar wajib retur gagal dimuat. Muat ulang halaman.</p>
+  ) : obligations?.length ? (
+    <Card className="p-4 space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold">Selisih wajib retur · {obligations.length} titik</h2>
+        <p className="text-xs text-muted-foreground">Kembalikan ke gudang dalam 7 hari setelah verifikasi SPI.</p>
+      </div>
+      <ul className="divide-y divide-border/60">
+        {obligations.map(ob => (
+          <li key={ob.allocationId} className="flex flex-wrap items-center gap-3 py-2.5">
+            <div className="min-w-0 flex-1 basis-44 space-y-1">
+              <p className="text-sm font-medium">{ob.itemName} · {ob.outstandingQty} unit</p>
+              <p className="text-xs text-muted-foreground">{ob.referenceNo} · {ob.branchName} · Titik #{ob.allocationId}</p>
+              <p className={`text-xs font-semibold ${ob.overdue ? "text-destructive" : "text-muted-foreground"}`}>
+                {ob.overdue ? "Telat — segera kembalikan" : ob.daysLeft == null ? "Wajib retur" : `${ob.daysLeft} hari lagi`}
+                {ob.returnDueAt && ` · ${new Date(ob.returnDueAt).toLocaleString("id-ID", {
+                  timeZone: "Asia/Makassar", dateStyle: "medium", timeStyle: "short",
+                })} WITA`}
+              </p>
+            </div>
+            <Button size="sm" onClick={() => startObligationReturn(ob)}>Retur</Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  ) : null;
 
   return (
     <div className={isMobile ? "p-3 space-y-4 max-w-lg mx-auto" : "p-4 md:p-6 space-y-4"}>
@@ -223,7 +279,7 @@ export default function ReturPage() {
           <div className="p-4 rounded-3xl bg-linear-to-br from-card via-card to-muted/40 shadow-xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-wider uppercase text-amber-500 px-2.5 py-0.5 rounded-full bg-amber-500/10">
-                Logistik & Retur
+                Bidang Gudang
               </span>
               <span className="text-[11px] font-mono text-muted-foreground">
                 {returns.length} Dokumen
@@ -242,6 +298,7 @@ export default function ReturPage() {
             </Button>
           </div>
 
+          {obligationsPanel}
           {/* List of Returns as Mobile Cards */}
           <div className="space-y-2.5">
             {isLoading ? (
@@ -306,40 +363,7 @@ export default function ReturPage() {
           </motion.div>
 
 
-          {obligations.length > 0 && (
-            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 }}>
-              <div className="rounded-2xl bg-card p-4 shadow-[var(--surface-shadow)] space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Selisih wajib retur</p>
-                    <p className="text-xs text-muted-foreground">Material yang tidak terpasang harus kembali ke gudang dalam 7 hari sejak verifikasi.</p>
-                  </div>
-                  <Badge variant="secondary" className="px-2.5 py-0.5 text-xs font-semibold">{obligations.length} alokasi</Badge>
-                </div>
-                <ul className="divide-y divide-border/60">
-                  {obligations.map((ob: any) => (
-                    <li key={ob.allocationId} className="flex flex-wrap items-center gap-3 py-2.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-medium text-foreground">{ob.itemName ?? `Material #${ob.itemId}`}</p>
-                        <p className="text-xs text-muted-foreground font-mono">{ob.referenceNo} · {ob.branchName ?? ""}</p>
-                      </div>
-                      <span className="tabular-nums text-sm font-semibold text-foreground">{ob.outstandingQty} unit</span>
-                      {ob.overdue ? (
-                        <span className="rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-rose-600 dark:text-rose-400">Lewat SLA</span>
-                      ) : (
-                        <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${(ob.daysLeft ?? 9) <= 2 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted text-muted-foreground"}`}>
-                          {ob.daysLeft ?? "-"} hari lagi
-                        </span>
-                      )}
-                      <Button size="sm" variant="outline" className="h-8" onClick={() => startObligationReturn(ob)}>
-                        Retur
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </motion.div>
-          )}
+          {obligationsPanel}
 
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
             <Badge variant="secondary" className="text-sm font-medium px-3 py-1">
@@ -505,7 +529,7 @@ export default function ReturPage() {
                                 </button>
                               ))}
                             </div>
-                            <QtyStepper value={d.quantity} onChange={(qty) => updateItem(i, { quantity: qty })} />
+                            <QtyStepper value={d.quantity} max={d.maxQty} onChange={(qty) => updateItem(i, { quantity: qty })} />
                             <button
                               type="button"
                               onClick={() => setItems_((ds) => ds.filter((_, j) => j !== i))}

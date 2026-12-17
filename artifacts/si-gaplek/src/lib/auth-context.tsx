@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 
 export type Role = "ADMIN" | "GUDANG" | "CABANG" | "SPI";
@@ -26,6 +27,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -47,11 +49,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
+    queryClient.clear();
+    try { localStorage.removeItem("pdam-cache"); } catch {}
     setUser(data.user);
   };
 
   const logout = async () => {
     await apiFetch("/api/auth/logout", { method: "POST" });
+    queryClient.clear();
+    try { localStorage.removeItem("pdam-cache"); } catch {}
     setUser(null);
   };
 

@@ -166,7 +166,7 @@ export default function GudangPage() {
             onClick={() => setActiveTab("gudang")}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
               activeTab === "gudang"
-                ? "bg-emerald-600 text-white shadow-xs font-semibold"
+                ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >

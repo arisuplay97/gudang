@@ -347,7 +347,7 @@ export default function PengaturanPage() {
                   Keamanan Kata Sandi
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Ganti kata sandi secara berkala untuk menjaga keamanan data logistik dan audit.
+                  Ganti kata sandi secara berkala untuk menjaga keamanan data gudang dan audit.
                 </CardDescription>
               </CardHeader>
               <form onSubmit={handleChangePassword}>
@@ -451,7 +451,7 @@ export default function PengaturanPage() {
                   Data Perusahaan / Instansi
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Informasi alamat dan kontak resmi yang tercetak pada kop laporan logistik.
+                  Informasi alamat dan kontak resmi yang tercetak pada kop laporan Bidang Gudang.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-xs">
@@ -580,11 +580,11 @@ export default function PengaturanPage() {
                   </div>
                 </div>
 
-                {/* 2. Kepala Bagian Logistik & Gudang */}
+                {/* 2. Kepala Bidang Gudang */}
                 <div className="p-3.5 rounded-xl bg-muted/60 space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs">
-                      2. Kepala Bagian Logistik & Gudang
+                      2. Kepala Bidang Gudang
                     </Badge>
                     <span className="text-[11px] text-muted-foreground font-medium">Penanggung jawab pengeluaran material & surat jalan</span>
                   </div>
@@ -612,7 +612,7 @@ export default function PengaturanPage() {
                       <Input
                         value={instForm.warehouseHeadTitle}
                         onChange={(e) => setInstForm({ ...instForm, warehouseHeadTitle: e.target.value })}
-                        placeholder="Kepala Bagian Logistik & Gudang"
+                        placeholder="Kepala Bidang Gudang"
                         className="h-9 text-xs"
                       />
                     </div>
