@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, ClipboardList, FolderOpen, Search, Filter, CheckCircle2, TrendingUp, TrendingDown, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { SlidersHorizontal as FormHeaderIcon } from "lucide-react";
 
 interface Adjustment {
   id: number;
@@ -185,7 +187,7 @@ export default function PenyesuaianPage() {
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/40">
+              <TableRow className="bg-muted/60">
                 <TableHead className="w-[160px]">No. Referensi</TableHead>
                 <TableHead>Tanggal</TableHead>
                 <TableHead>Nama Barang</TableHead>
@@ -270,7 +272,7 @@ export default function PenyesuaianPage() {
                         {a.reason || "—"}
                       </TableCell>
                       <TableCell className="text-center">
-                        <Badge variant="outline" className="text-[11px] bg-muted/40 font-medium">
+                        <Badge variant="outline" className="text-[11px] bg-muted/60 font-medium">
                           {a.status === "approved" ? "Selesai" : a.status}
                         </Badge>
                       </TableCell>
@@ -285,22 +287,20 @@ export default function PenyesuaianPage() {
 
       {/* Dialog Buat Penyesuaian */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Koreksi / Penyesuaian Stok</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormHeaderIcon} title="Koreksi / Penyesuaian Stok" />
+          <FormDialogBody className="space-y-4">
             <div className="space-y-1.5">
-              <Label>No. Referensi *</Label>
+              <Label>No. Referensi <span className="text-rose-500">*</span></Label>
               <Input
                 value={form.referenceNumber}
                 onChange={(e) => setForm((f) => ({ ...f, referenceNumber: e.target.value }))}
-                className="font-mono text-sm"
+                className="font-mono"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>Pilih Barang *</Label>
+              <Label>Pilih Barang <span className="text-rose-500">*</span></Label>
               <Select value={form.itemId} onValueChange={(v) => setForm((f) => ({ ...f, itemId: v }))}>
                 <SelectTrigger>
                   <SelectValue placeholder="Pilih barang yang akan disesuaikan" />
@@ -320,9 +320,9 @@ export default function PenyesuaianPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Tipe Penyesuaian *</Label>
+                <Label>Tipe Penyesuaian <span className="text-rose-500">*</span></Label>
                 <Select value={form.adjustmentType} onValueChange={(v) => setForm((f) => ({ ...f, adjustmentType: v }))}>
                   <SelectTrigger>
                     <SelectValue />
@@ -336,7 +336,7 @@ export default function PenyesuaianPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Jumlah *</Label>
+                <Label>Jumlah <span className="text-rose-500">*</span></Label>
                 <Input
                   type="number"
                   min="1"
@@ -348,7 +348,7 @@ export default function PenyesuaianPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Alasan / Catatan Koreksi *</Label>
+              <Label>Alasan / Catatan Koreksi <span className="text-rose-500">*</span></Label>
               <Textarea
                 value={form.reason}
                 onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
@@ -356,10 +356,9 @@ export default function PenyesuaianPage() {
                 placeholder="Contoh: Selisih fisik hasil stock opname, barang rusak, dsb."
               />
             </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
               Batal
             </Button>
             <Button
@@ -368,7 +367,7 @@ export default function PenyesuaianPage() {
             >
               {saveMutation.isPending ? "Menyimpan..." : "Simpan Penyesuaian"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
     </div>

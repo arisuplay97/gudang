@@ -206,7 +206,7 @@ export default function LaporanAuditSpiPage() {
       </motion.div>
 
       {/* ── Filter Bar ── */}
-      <div className="bg-card border rounded-lg p-3 shadow-sm">
+      <div className="bg-card rounded-lg p-3 shadow-[var(--surface-shadow)]">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3">
           {/* Search */}
           <div className="relative lg:col-span-2">
@@ -302,8 +302,8 @@ export default function LaporanAuditSpiPage() {
       </div>
 
       {/* ── Table Sheet Preview ── */}
-      <Card className="border border-border shadow-sm overflow-hidden bg-card">
-        <div className="p-4 border-b bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <Card className="overflow-hidden bg-card shadow-[var(--surface-shadow)]">
+        <div className="p-4 border-b bg-muted/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img src="/logo-perumdam.png" alt="Logo Perumdam" className="h-10 w-auto object-contain shrink-0" />
             <div>

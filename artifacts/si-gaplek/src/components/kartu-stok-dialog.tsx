@@ -227,8 +227,8 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
         </DialogHeader>
 
         {/* 4 Summary KPI Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 bg-muted/20 border-b">
-          <div className="bg-card p-3 rounded-lg border border-border/80">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 bg-muted/60 border-b">
+          <div className="bg-card p-3 rounded-lg shadow-[var(--surface-shadow)]">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold">
               Stok Saat Ini
             </span>
@@ -240,7 +240,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
             </p>
           </div>
 
-          <div className="bg-card p-3 rounded-lg border border-border/80">
+          <div className="bg-card p-3 rounded-lg shadow-[var(--surface-shadow)]">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold flex items-center gap-1">
               <TrendingUp className="w-3 h-3 text-emerald-600" />
               Total Masuk
@@ -250,7 +250,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
             </p>
           </div>
 
-          <div className="bg-card p-3 rounded-lg border border-border/80">
+          <div className="bg-card p-3 rounded-lg shadow-[var(--surface-shadow)]">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold flex items-center gap-1">
               <TrendingDown className="w-3 h-3 text-amber-600" />
               Total Keluar
@@ -260,7 +260,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
             </p>
           </div>
 
-          <div className="bg-card p-3 rounded-lg border border-border/80">
+          <div className="bg-card p-3 rounded-lg shadow-[var(--surface-shadow)]">
             <span className="text-[11px] text-muted-foreground uppercase font-semibold">
               Total Mutasi Transaksi
             </span>
@@ -279,7 +279,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
               placeholder="Cari no. referensi, pihak, tipe..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-8 h-8 text-xs"
+              className="pl-8"
             />
           </div>
 
@@ -289,7 +289,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
               className={cn(
                 "flex-1 sm:flex-initial px-3 py-1 text-xs font-medium rounded-md transition-all",
                 periodFilter === "all"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-background text-foreground shadow-[var(--surface-shadow)] font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -300,7 +300,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
               className={cn(
                 "flex-1 sm:flex-initial px-3 py-1 text-xs font-medium rounded-md transition-all",
                 periodFilter === "30"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-background text-foreground shadow-[var(--surface-shadow)] font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -311,7 +311,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
               className={cn(
                 "flex-1 sm:flex-initial px-3 py-1 text-xs font-medium rounded-md transition-all",
                 periodFilter === "7"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-background text-foreground shadow-[var(--surface-shadow)] font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -401,7 +401,7 @@ export function KartuStokDialog({ itemId, open, onClose }: KartuStokDialogProps)
                       <TableCell className="text-right font-mono font-bold text-amber-700 dark:text-amber-400">
                         {row.out > 0 ? `-${formatNumber(row.out)}` : "-"}
                       </TableCell>
-                      <TableCell className="text-right font-mono font-extrabold text-foreground bg-muted/20">
+                      <TableCell className="text-right font-mono font-semibold text-foreground bg-muted/60">
                         {formatNumber(row.balance)}
                       </TableCell>
                     </TableRow>

@@ -3,7 +3,12 @@ import { Router, type IRouter } from "express";
 import { eq, and, or } from "drizzle-orm";
 import { db, usersTable, branchesTable, auditLogsTable } from "@workspace/db";
 import { GetUserParams, UpdateUserParams, DeleteUserParams } from "@workspace/api-zod";
-import { requireAuth, requireRole, hashPassword, comparePassword } from "../lib/auth";
+import { requireAuth, requireRole, hashPassword, comparePassword, validatePassword } from "../lib/auth";
+import { destroyUserSessions, rateLimit } from "../lib/security";
+
+const VALID_ROLES = ["ADMIN", "GUDANG", "CABANG", "SPI", "TEKNISI"];
+const USERNAME_PATTERN = /^[a-z0-9._-]{3,50}$/;
+const BRANCH_ROLES = ["CABANG", "TEKNISI"];
 
 const router: IRouter = Router();
 
@@ -76,18 +81,33 @@ router.post("/users", requireAuth, requireRole("ADMIN"), async (req, res): Promi
     return;
   }
 
-  const existing = await db.select().from(usersTable).where(eq(usersTable.username, username.trim().toLowerCase()));
-  if (existing.length > 0) {
-    res.status(400).json({ error: `Username "${username}" sudah digunakan.` });
+  const cleanUsername = String(username).trim().toLowerCase();
+  if (!USERNAME_PATTERN.test(cleanUsername)) {
+    res.status(400).json({ error: "Username 3-50 karakter: huruf kecil, angka, titik, strip, atau garis bawah." });
+    return;
+  }
+  const passwordError = validatePassword(password);
+  if (passwordError) {
+    res.status(400).json({ error: passwordError });
+    return;
+  }
+  const normalizedRole = String(role || "GUDANG").toUpperCase();
+  if (!VALID_ROLES.includes(normalizedRole)) {
+    res.status(400).json({ error: "Role tidak valid." });
     return;
   }
 
-  const normalizedRole = (role || "GUDANG").toUpperCase();
+  const existing = await db.select().from(usersTable).where(eq(usersTable.username, cleanUsername));
+  if (existing.length > 0) {
+    res.status(400).json({ error: "Username sudah digunakan." });
+    return;
+  }
+
   const passwordHash = await hashPassword(password);
 
   const [user] = await db.insert(usersTable).values({
-    username: username.trim().toLowerCase(),
-    fullName: fullName.trim(),
+    username: cleanUsername,
+    fullName: String(fullName).trim(),
     email: email ? String(email).trim() : null,
     role: normalizedRole,
     branchId: (["CABANG", "TEKNISI"].includes(normalizedRole)) && branchId ? Number(branchId) : (branchId ? Number(branchId) : null),
@@ -146,13 +166,23 @@ router.patch("/users/:id", requireAuth, requireRole("ADMIN"), async (req, res): 
 
   const { fullName, email, role, branchId, isActive, password } = req.body;
   const updateData: Record<string, unknown> = {};
+  const isSelf = Number(params.data.id) === Number(req.session.userId);
+
+  if (role !== undefined && !VALID_ROLES.includes(String(role).toUpperCase())) {
+    res.status(400).json({ error: "Role tidak valid." });
+    return;
+  }
+  if (isSelf && ((role !== undefined && String(role).toUpperCase() !== "ADMIN") || isActive === false)) {
+    res.status(400).json({ error: "Tidak dapat menurunkan role atau menonaktifkan akun yang sedang Anda gunakan." });
+    return;
+  }
 
   if (fullName !== undefined) updateData.fullName = String(fullName).trim();
   if (email !== undefined) updateData.email = email ? String(email).trim() : null;
   if (role !== undefined) {
     const normalizedRole = String(role).toUpperCase();
     updateData.role = normalizedRole;
-    if (normalizedRole === "CABANG") {
+    if (BRANCH_ROLES.includes(normalizedRole)) {
       updateData.branchId = branchId ? Number(branchId) : null;
     } else {
       updateData.branchId = null;
@@ -161,14 +191,28 @@ router.patch("/users/:id", requireAuth, requireRole("ADMIN"), async (req, res): 
     updateData.branchId = branchId ? Number(branchId) : null;
   }
   if (isActive !== undefined) updateData.isActive = Boolean(isActive);
-  if (password && String(password).trim().length > 0) {
-    updateData.passwordHash = await hashPassword(String(password).trim());
+  if (password && String(password).length > 0) {
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      res.status(400).json({ error: passwordError });
+      return;
+    }
+    updateData.passwordHash = await hashPassword(String(password));
+  }
+  if (Object.keys(updateData).length === 0) {
+    res.status(400).json({ error: "Tidak ada data yang diubah." });
+    return;
   }
 
   const [user] = await db.update(usersTable).set(updateData).where(eq(usersTable.id, params.data.id)).returning();
   if (!user) {
     res.status(404).json({ error: "User tidak ditemukan" });
     return;
+  }
+
+  // Sesi lama memuat role/cabang lama, jadi paksa login ulang saat hak akses atau password berubah.
+  if (!isSelf && (updateData.role !== undefined || updateData.branchId !== undefined || updateData.isActive !== undefined || updateData.passwordHash)) {
+    await destroyUserSessions(user.id);
   }
 
   await db.insert(auditLogsTable).values({
@@ -195,7 +239,27 @@ router.delete("/users/:id", requireAuth, requireRole("ADMIN"), async (req, res):
     return;
   }
 
-  await db.delete(usersTable).where(eq(usersTable.id, params.data.id));
+  try {
+    const [deleted] = await db.delete(usersTable).where(eq(usersTable.id, params.data.id)).returning();
+    if (!deleted) {
+      res.status(404).json({ error: "User tidak ditemukan" });
+      return;
+    }
+    await destroyUserSessions(deleted.id);
+    await db.insert(auditLogsTable).values({
+      entityType: "user",
+      entityId: deleted.id,
+      action: "delete",
+      description: `User ${deleted.username} dihapus`,
+      userId: req.session.userId,
+    });
+  } catch (err: any) {
+    if (err?.code === "23503" || err?.cause?.code === "23503") {
+      res.status(409).json({ error: "User sudah memiliki riwayat transaksi sehingga tidak dapat dihapus. Nonaktifkan akun ini sebagai gantinya." });
+      return;
+    }
+    throw err;
+  }
   res.sendStatus(204);
 });
 
@@ -212,8 +276,8 @@ router.patch("/users/profile/me", requireAuth, async (req, res): Promise<void> =
   const [updated] = await db
     .update(usersTable)
     .set({
-      fullName: fullName.trim(),
-      email: email ? String(email).trim() : null,
+      fullName: fullName.trim().slice(0, 150),
+      email: email ? String(email).trim().slice(0, 150) : null,
     })
     .where(eq(usersTable.id, userId))
     .returning();
@@ -222,7 +286,7 @@ router.patch("/users/profile/me", requireAuth, async (req, res): Promise<void> =
 });
 
 // ── POST /users/change-password/me (Current user change password) ──
-router.post("/users/change-password/me", requireAuth, async (req, res): Promise<void> => {
+router.post("/users/change-password/me", requireAuth, rateLimit({ name: "change-password", max: 10, windowSec: 15 * 60, by: (req) => String(req.session.userId) }), async (req, res): Promise<void> => {
   const userId = req.session.userId;
   const { oldPassword, newPassword } = req.body;
 
@@ -230,8 +294,13 @@ router.post("/users/change-password/me", requireAuth, async (req, res): Promise<
     res.status(400).json({ error: "Password lama dan password baru wajib diisi." });
     return;
   }
-  if (String(newPassword).length < 6) {
-    res.status(400).json({ error: "Password baru minimal 6 karakter." });
+  const passwordError = validatePassword(newPassword);
+  if (passwordError) {
+    res.status(400).json({ error: passwordError });
+    return;
+  }
+  if (typeof oldPassword !== "string" || oldPassword === newPassword) {
+    res.status(400).json({ error: "Password baru harus berbeda dari password lama." });
     return;
   }
 
@@ -249,6 +318,14 @@ router.post("/users/change-password/me", requireAuth, async (req, res): Promise<
 
   const passwordHash = await hashPassword(newPassword);
   await db.update(usersTable).set({ passwordHash }).where(eq(usersTable.id, userId));
+  await destroyUserSessions(userId, req.sessionID);
+  await db.insert(auditLogsTable).values({
+    entityType: "user",
+    entityId: userId,
+    action: "update",
+    description: `User ${user.username} mengganti password`,
+    userId,
+  });
 
   res.json({ success: true, message: "Password berhasil diperbarui." });
 });

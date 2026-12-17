@@ -10,6 +10,7 @@ import {
     itemsTable,
     materialTrackingTable,
     installationEvidenceTable,
+    installationAllocationsTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 
@@ -84,7 +85,54 @@ router.get("/notifications", requireAuth, async (_req, res): Promise<void> => {
             });
         }
 
-        // 4. Pending verifications
+        // 4. Selisih pemasangan wajib retur (SLA 7 hari sejak verifikasi SPI)
+        const retConds: any[] = [
+            eq(installationAllocationsTable.status, "VERIFIED"),
+            sql`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty} > 0`,
+        ];
+        // Cabang hanya melihat kewajiban retur cabangnya sendiri.
+        if (_req.session?.userRole === "CABANG" && _req.session?.branchId) {
+            retConds.push(sql`${installationAllocationsTable.trackingId} IN (SELECT id FROM material_tracking WHERE branch_id = ${Number(_req.session.branchId)})`);
+        }
+        const obligations = await db
+            .select({
+                qty: sql<number>`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty}`,
+                dueAt: installationAllocationsTable.returnDueAt,
+            })
+            .from(installationAllocationsTable)
+            .where(and(...retConds));
+        const nowMs = Date.now();
+        let overdueUnits = 0;
+        let soonUnits = 0;
+        for (const o of obligations) {
+            const due = o.dueAt ? new Date(o.dueAt as any).getTime() : null;
+            if (due === null) continue;
+            const daysLeft = Math.ceil((due - nowMs) / 86_400_000);
+            if (daysLeft < 0) overdueUnits += Number(o.qty);
+            else if (daysLeft <= 2) soonUnits += Number(o.qty);
+        }
+        if (overdueUnits > 0) {
+            notifications.push({
+                id: "return-overdue",
+                category: "RETUR",
+                title: `${overdueUnits} unit retur lewat SLA`,
+                description: "Selisih pemasangan melewati batas 7 hari — wajib dikembalikan ke gudang",
+                severity: "critical",
+                href: "/transaksi/retur",
+            });
+        }
+        if (soonUnits > 0) {
+            notifications.push({
+                id: "return-due-soon",
+                category: "RETUR",
+                title: `${soonUnits} unit wajib diretur segera`,
+                description: "Selisih pemasangan mendekati batas SLA 7 hari",
+                severity: "warning",
+                href: "/transaksi/retur",
+            });
+        }
+
+        // 5. Pending verifications
         const pendingVerif = await db
             .select({ count: sql<number>`count(*)` })
             .from(installationEvidenceTable)

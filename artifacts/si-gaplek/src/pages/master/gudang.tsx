@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Pencil, Trash2, Warehouse, Search, FolderOpen, Building2, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { Warehouse as FormHeaderIcon, AlertTriangle as FormAlertIcon } from "lucide-react";
 
 interface WarehouseItem {
   id: number;
@@ -136,7 +138,7 @@ export default function GudangPage() {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.05 }}
-        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl bg-card border border-border shadow-xs"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)]"
       >
         <div className="flex items-center gap-1.5 p-1 bg-muted/50 rounded-xl">
           <button
@@ -177,7 +179,7 @@ export default function GudangPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Cari nama cabang, kode, atau alamat..."
-            className="pl-9 h-9 text-xs bg-muted/20 border-border"
+            className="pl-9 h-9 text-xs bg-muted/60 border-border"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -190,7 +192,7 @@ export default function GudangPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableRow className="bg-muted/60 hover:bg-muted/40">
                   <TableHead className="w-12 text-center text-xs font-semibold">#</TableHead>
                   <TableHead className="text-xs font-semibold">Kode</TableHead>
                   <TableHead className="text-xs font-semibold">Nama Unit</TableHead>
@@ -295,84 +297,75 @@ export default function GudangPage() {
 
       {/* ── Dialog Tambah / Edit ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit Cabang / Gudang" : "Tambah Cabang / Gudang"}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-3">
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormHeaderIcon} title={editing ? "Edit Cabang / Gudang" : "Tambah Cabang / Gudang"} />
+          <FormDialogBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Nama Unit / Cabang *</Label>
+                <Label className="text-[13px] font-medium">Nama Unit / Cabang <span className="text-rose-500">*</span></Label>
                 <Input
                   value={form.name}
                   onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                   placeholder="Contoh: Cabang Praya"
-                  className="text-xs"
+                 
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Kode Unit *</Label>
+                <Label className="text-[13px] font-medium">Kode Unit <span className="text-rose-500">*</span></Label>
                 <Input
                   value={form.code}
                   onChange={e => setForm(f => ({ ...f, code: e.target.value }))}
                   placeholder="Contoh: CBG-PRY"
-                  className="text-xs font-mono"
+                  className="font-mono"
                 />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Alamat Wilayah Pelayanan</Label>
+              <Label className="text-[13px] font-medium">Alamat Wilayah Pelayanan</Label>
               <Input
                 value={form.address}
                 onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
                 placeholder="Jl. Soekarno-Hatta, Praya, Lombok Tengah"
-                className="text-xs"
+               
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Deskripsi / Catatan</Label>
+              <Label className="text-[13px] font-medium">Deskripsi / Catatan</Label>
               <Textarea
                 value={form.description}
                 onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
                 placeholder="Unit Pelayanan Distribusi Wilayah..."
                 rows={2}
-                className="text-xs"
+               
               />
             </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button
-              size="sm"
               onClick={() => save.mutate()}
               disabled={!form.name || !form.code || save.isPending}
             >
               {save.isPending ? "Menyimpan..." : "Simpan"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ── Dialog Hapus ── */}
       <Dialog open={deleteId !== null} onOpenChange={o => !o && setDeleteId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Hapus Cabang / Gudang?</DialogTitle>
-          </DialogHeader>
-          <p className="text-xs text-muted-foreground py-2 leading-relaxed">
-            Apakah Anda yakin ingin menghapus data cabang/gudang ini? Data yang sudah terikat riwayat transaksi tidak dapat dihapus.
-          </p>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteId(null)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Cabang / Gudang?" description={<>Apakah Anda yakin ingin menghapus data cabang/gudang ini? Data yang sudah terikat riwayat transaksi tidak dapat dihapus.</>} />
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button
               variant="destructive"
-              size="sm"
               onClick={() => deleteId && del.mutate(deleteId)}
               disabled={del.isPending}
             >
               {del.isPending ? "Menghapus..." : "Hapus"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -159,7 +159,7 @@ export default function SpiVerifikasiPage() {
 
                             <div className="grid sm:grid-cols-2 gap-4 pt-1">
                                 {/* Photo 1: Sebelum */}
-                                <div className="p-3 rounded-xl border bg-card space-y-2">
+                                <div className="p-3 rounded-xl bg-card space-y-2 shadow-[var(--surface-shadow)]">
                                     <div className="flex items-center justify-between">
                                         <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
                                             <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
@@ -170,7 +170,7 @@ export default function SpiVerifikasiPage() {
                                         </Badge>
                                     </div>
                                     <div
-                                        className="relative aspect-video rounded-lg overflow-hidden border bg-black flex items-center justify-center group cursor-pointer min-h-[160px]"
+                                        className="relative aspect-video rounded-lg overflow-hidden bg-black flex items-center justify-center group cursor-pointer min-h-[160px]"
                                         onClick={() => {
                                             if (photoBefore) setZoomPhoto({ url: photoBefore, title: "Foto 1: Sebelum Pemasangan (Kondisi Awal)" });
                                         }}
@@ -201,7 +201,7 @@ export default function SpiVerifikasiPage() {
                                 </div>
 
                                 {/* Photo 2: Sesudah */}
-                                <div className="p-3 rounded-xl border bg-card space-y-2">
+                                <div className="p-3 rounded-xl bg-card space-y-2 shadow-[var(--surface-shadow)]">
                                     <div className="flex items-center justify-between">
                                         <span className="font-semibold text-xs text-foreground flex items-center gap-1.5">
                                             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -212,7 +212,7 @@ export default function SpiVerifikasiPage() {
                                         </Badge>
                                     </div>
                                     <div
-                                        className="relative aspect-video rounded-lg overflow-hidden border bg-black flex items-center justify-center group cursor-pointer min-h-[160px]"
+                                        className="relative aspect-video rounded-lg overflow-hidden bg-black flex items-center justify-center group cursor-pointer min-h-[160px]"
                                         onClick={() => {
                                             if (photoAfter) setZoomPhoto({ url: photoAfter, title: "Foto 2: Sesudah Pemasangan (Hasil Akhir)" });
                                         }}
@@ -246,7 +246,7 @@ export default function SpiVerifikasiPage() {
 
                         {/* ─── TEMUAN AUDIT LINTAS KECAMATAN (ANTI-FRAUD SPI) ─── */}
                         {selectedPending.isCrossDistrict ? (
-                            <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-gradient-to-r from-rose-500/[0.05] via-rose-500/[0.02] to-background p-4 space-y-3 shadow-xs">
+                            <div className="rounded-xl bg-gradient-to-r from-rose-500/[0.05] via-rose-500/[0.02] to-background p-4 space-y-3 shadow-xs">
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <div className="flex items-center gap-2">
                                         <Badge variant="outline" className="text-[10px] font-bold tracking-wider uppercase border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 bg-rose-500/10 gap-1 px-2 py-0.5">
@@ -257,13 +257,13 @@ export default function SpiVerifikasiPage() {
                                             Material Terpasang di Luar Wilayah Cabang
                                         </span>
                                     </div>
-                                    <span className="text-[11px] font-mono font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded border border-rose-200 dark:border-rose-900/50">
+                                    <span className="text-[11px] font-mono font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded">
                                         Deviasi: ~9.5 km ke Wilayah Asal
                                     </span>
                                 </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                                    <div className="p-2.5 rounded-lg border border-border/70 bg-card/80 space-y-1">
+                                    <div className="p-2.5 rounded-lg bg-card/80 space-y-1 shadow-[var(--surface-shadow)]">
                                         <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
                                             Unit Kerja Asal
                                         </span>
@@ -276,7 +276,7 @@ export default function SpiVerifikasiPage() {
                                         </span>
                                     </div>
 
-                                    <div className="p-2.5 rounded-lg border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 space-y-1">
+                                    <div className="p-2.5 rounded-lg bg-rose-50/40 dark:bg-rose-950/20 space-y-1">
                                         <span className="text-[10px] font-medium uppercase tracking-wider text-rose-600 dark:text-rose-400 block">
                                             Lokasi Fisik GPS
                                         </span>
@@ -289,7 +289,7 @@ export default function SpiVerifikasiPage() {
                                         </span>
                                     </div>
 
-                                    <div className="p-2.5 rounded-lg border border-border/70 bg-card/80 space-y-1 flex flex-col justify-between">
+                                    <div className="p-2.5 rounded-lg bg-card/80 space-y-1 flex flex-col justify-between shadow-[var(--surface-shadow)]">
                                         <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
                                             Status Verifikasi Wilayah
                                         </span>
@@ -305,7 +305,7 @@ export default function SpiVerifikasiPage() {
                                 </div>
                             </div>
                         ) : selectedPending.detectedDistrict ? (
-                            <div className="p-3 rounded-xl border border-border/80 bg-card text-xs flex items-center justify-between shadow-xs">
+                            <div className="p-3 rounded-xl bg-card text-xs flex items-center justify-between shadow-[var(--surface-shadow)]">
                                 <div className="flex items-center gap-2 text-muted-foreground">
                                     <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                                     <span className="text-foreground">
@@ -321,7 +321,7 @@ export default function SpiVerifikasiPage() {
                         {/* ─── VALIDASI KOORDINAT & KEPUTUSAN AUDITOR ─── */}
                         <div className="grid md:grid-cols-2 gap-4 pt-1">
                             {/* Card Kiri: Telemetri Koordinat & GPS */}
-                            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3 shadow-xs">
+                            <div className="p-4 rounded-xl bg-card space-y-3 shadow-[var(--surface-shadow)]">
                                 <div className="flex items-center justify-between">
                                     <h3 className="font-semibold text-xs flex items-center gap-1.5 text-foreground">
                                         <Navigation className="w-3.5 h-3.5 text-primary" />
@@ -357,7 +357,7 @@ export default function SpiVerifikasiPage() {
                                     </p>
                                 </div>
 
-                                <div className="bg-muted/40 border border-border/60 rounded-lg p-2.5 font-mono text-[11px] text-muted-foreground flex items-center justify-between">
+                                <div className="bg-muted/60 rounded-lg p-2.5 font-mono text-[11px] text-muted-foreground flex items-center justify-between">
                                     <span className="truncate">
                                         GPS: {selectedPending.latitude || "—"}, {selectedPending.longitude || "—"}
                                     </span>
@@ -368,7 +368,7 @@ export default function SpiVerifikasiPage() {
                             </div>
 
                             {/* Card Kanan: Keputusan Auditor (SPI) */}
-                            <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3 shadow-xs flex flex-col justify-between">
+                            <div className="p-4 rounded-xl bg-card space-y-3 flex flex-col justify-between shadow-[var(--surface-shadow)]">
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                         <h3 className="font-semibold text-xs flex items-center gap-1.5 text-foreground">
@@ -414,7 +414,7 @@ export default function SpiVerifikasiPage() {
 
             {/* Lightbox / Zoom Dialog */}
             <Dialog open={zoomPhoto !== null} onOpenChange={(o) => !o && setZoomPhoto(null)}>
-                <DialogContent className="max-w-4xl p-0 overflow-hidden bg-black/95 border border-white/20">
+                <DialogContent className="max-w-4xl p-0 overflow-hidden bg-black/95">
                     <DialogHeader className="p-4 border-b border-white/10 bg-black/80">
                         <DialogTitle className="text-sm font-semibold text-white">
                             {zoomPhoto?.title}

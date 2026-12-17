@@ -71,7 +71,7 @@ interface Shipment {
 
 function DashCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`rounded-2xl p-5 bg-card text-card-foreground border border-border shadow-xs dark:shadow-none transition-colors duration-200 ${className}`}>
+    <div className={`rounded-2xl p-5 bg-card text-card-foreground shadow-[var(--surface-shadow)] transition-colors duration-200 ${className}`}>
       {children}
     </div>
   );
@@ -311,7 +311,7 @@ export default function CabangReceivePage() {
               placeholder="Cari SPK / Surat Jalan..."
               value={filterSearch}
               onChange={(e) => setFilterSearch(e.target.value)}
-              className="pl-10 h-11 text-xs rounded-2xl bg-card border-border/80 shadow-xs font-mono"
+              className="pl-10 h-11 text-xs rounded-2xl bg-card border-border/80 shadow-[var(--surface-shadow)] font-mono"
             />
           </div>
           <Button
@@ -334,10 +334,10 @@ export default function CabangReceivePage() {
               key={tab.id}
               onClick={() => setStatusFilter(tab.id as any)}
               className={`px-3.5 py-1.5 rounded-full font-semibold transition-all shrink-0 text-xs ${
-                statusFilter === tab.id
-                  ? "bg-foreground text-background shadow-xs"
-                  : "bg-card border border-border/70 text-muted-foreground hover:text-foreground"
-              }`}
+ statusFilter === tab.id
+ ?"bg-foreground text-background shadow-xs"
+ :"bg-card text-muted-foreground hover:text-foreground"
+ }`}
             >
               {tab.label}
             </button>
@@ -348,7 +348,7 @@ export default function CabangReceivePage() {
         {loadingShipments ? (
           <div className="space-y-2.5">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-28 rounded-3xl bg-card/60 border border-border/40 animate-pulse" />
+              <div key={i} className="h-28 rounded-3xl bg-card/60 animate-pulse shadow-[var(--surface-shadow)]" />
             ))}
           </div>
         ) : filteredShipments.length === 0 ? (
@@ -366,18 +366,18 @@ export default function CabangReceivePage() {
               return (
                 <div
                   key={s.id}
-                  className="p-4 rounded-3xl bg-card border border-border/80 shadow-xs space-y-3 hover:border-primary/50 transition-all"
+                  className="p-4 rounded-3xl bg-card space-y-3 transition-all shadow-[var(--surface-shadow)]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-sm font-bold text-foreground truncate">
                       #{s.referenceNo}
                     </span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
-                        isReceived
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
-                      }`}
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+ isReceived
+ ?"bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+ :"bg-amber-500/10 text-amber-700 dark:text-amber-400"
+ }`}
                     >
                       {isReceived ? "✓ Selesai" : "● Menunggu"}
                     </span>
@@ -447,10 +447,10 @@ export default function CabangReceivePage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
                 <Building2 className="w-3.5 h-3.5" /> {branchTitle}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-foreground border border-border">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-foreground">
                 <ShieldCheck className="w-3.5 h-3.5 text-primary" /> Petugas: {user?.fullName || user?.username || "Petugas Cabang"}
               </span>
             </div>
@@ -482,12 +482,12 @@ export default function CabangReceivePage() {
                 placeholder="Scan / ketik Nomor SPK Surat Jalan (misal: BK-20260811-0025)..."
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
-                className="pl-10 font-mono text-sm bg-muted/30 border-border h-10 rounded-xl"
+                className="pl-10 font-mono text-sm bg-muted/60 border-border h-10 rounded-xl"
               />
             </div>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 h-10 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground border border-border transition-colors shadow-2xs shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-5 h-10 rounded-xl text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground transition-colors shadow-2xs shrink-0"
             >
               <ScanLine className="w-4 h-4 text-primary" /> Cari / Proses Kode
             </button>
@@ -503,13 +503,13 @@ export default function CabangReceivePage() {
                 <Truck className="w-4 h-4 text-primary" />
                 Daftar Surat Jalan Menuju Cabang
               </p>
-              <span className="text-xs font-mono text-muted-foreground px-2 py-0.5 rounded-full bg-muted border border-border">
+              <span className="text-xs font-mono text-muted-foreground px-2 py-0.5 rounded-full bg-muted">
                 {filteredShipments.length} Surat Jalan
               </span>
             </div>
 
             {/* Quick Status Filter Pills & Search */}
-            <div className="flex flex-col gap-2 p-2.5 rounded-xl bg-card border border-border">
+            <div className="flex flex-col gap-2 p-2.5 rounded-xl bg-card shadow-[var(--surface-shadow)]">
               <div className="flex items-center gap-1.5 p-1 rounded-lg bg-muted/50 text-xs">
                 <button
                   type="button"
@@ -552,7 +552,7 @@ export default function CabangReceivePage() {
                   placeholder="Filter no referensi..."
                   value={filterSearch}
                   onChange={(e) => setFilterSearch(e.target.value)}
-                  className="pl-8 h-8 text-xs bg-muted/30 border-border"
+                  className="pl-8 h-8 text-xs bg-muted/60 border-border"
                 />
               </div>
             </div>
@@ -576,11 +576,11 @@ export default function CabangReceivePage() {
                     <div
                       key={s.id}
                       onClick={() => setActiveShipmentId(s.id)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                        isActive
-                          ? "border-primary bg-primary/[0.04] dark:bg-primary/[0.08] shadow-xs ring-1 ring-primary/40"
-                          : "border-border hover:border-primary/40 bg-card"
-                      }`}
+                      className={`p-3 rounded-xl transition-all cursor-pointer ${
+ isActive
+ ?"bg-primary/[0.04] dark:bg-primary/[0.08] shadow-xs ring-1 ring-primary/40"
+ :"bg-card"
+ }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -591,13 +591,13 @@ export default function CabangReceivePage() {
                         </div>
 
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${
-                            s.isFullyReceived
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                              : s.receivedUnits > 0
-                              ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-                              : "bg-muted text-muted-foreground border-border"
-                          }`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+ s.isFullyReceived
+ ?"bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+ : s.receivedUnits > 0
+ ?"bg-amber-500/10 text-amber-600 dark:text-amber-400"
+ :"bg-muted text-muted-foreground"
+ }`}
                         >
                           {s.isFullyReceived
                             ? "✓ Lengkap"
@@ -647,11 +647,11 @@ export default function CabangReceivePage() {
                           {activeShipment.referenceNo}
                         </span>
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border ${
-                            activeShipment.isFullyReceived
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                              : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-                          }`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${
+ activeShipment.isFullyReceived
+ ?"bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+ :"bg-amber-500/10 text-amber-600 dark:text-amber-400"
+ }`}
                         >
                           {activeShipment.isFullyReceived ? "✓ LENGKAP DITERIMA" : "MENUNGGU VERIFIKASI CABANG"}
                         </span>
@@ -674,7 +674,7 @@ export default function CabangReceivePage() {
 
                   {/* Prominent Action Banner for Single-Scan Confirmation */}
                   {!activeShipment.isFullyReceived ? (
-                    <div className="p-4 rounded-xl bg-muted/40 border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="p-4 rounded-xl bg-muted/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1">
                         <p className="text-sm font-bold text-foreground flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-primary" />
@@ -701,7 +701,7 @@ export default function CabangReceivePage() {
                       </button>
                     </div>
                   ) : (
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3">
+                    <div className="p-3.5 rounded-xl bg-emerald-500/10 flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <div className="text-xs text-foreground">
                         <p className="font-semibold text-emerald-800 dark:text-emerald-300">Seluruh material telah lengkap diterima!</p>
@@ -724,9 +724,9 @@ export default function CabangReceivePage() {
                       </span>
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-border">
+                    <div className="overflow-hidden rounded-xl shadow-[var(--surface-shadow)]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-muted/40 text-muted-foreground font-semibold border-b border-border">
+                        <thead className="bg-muted/60 text-muted-foreground font-semibold border-b border-border">
                           <tr>
                             <th className="p-2.5 w-12 text-center">No</th>
                             <th className="p-2.5">Kode & Nama Barang</th>
@@ -773,7 +773,7 @@ export default function CabangReceivePage() {
                             </tr>
                           )}
                         </tbody>
-                        <tfoot className="bg-muted/40 font-bold border-t border-border text-foreground">
+                        <tfoot className="bg-muted/60 font-bold border-t border-border text-foreground">
                           <tr>
                             <td colSpan={2} className="p-2.5 text-right text-xs">
                               TOTAL KUANTITAS FISIK:
@@ -810,11 +810,11 @@ export default function CabangReceivePage() {
                           return (
                             <div
                               key={unit.trackingId}
-                              className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                                isReceived
-                                  ? "bg-muted/20 border-border"
-                                  : "bg-card border-border"
-                              }`}
+                              className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 ${
+ isReceived
+ ?"bg-muted/60"
+ :"bg-card"
+ }`}
                             >
                               <div className="flex items-center gap-2.5">
                                 <span className="w-5 h-5 rounded-full bg-muted text-[10px] font-mono font-bold flex items-center justify-center shrink-0">
@@ -852,8 +852,8 @@ export default function CabangReceivePage() {
                 </DashCard>
 
                 {/* SOP Info Box */}
-                <div className="p-3.5 rounded-2xl bg-card border border-border text-xs text-muted-foreground flex items-start gap-3">
-                  <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5 border border-primary/20">
+                <div className="p-3.5 rounded-2xl bg-card text-xs text-muted-foreground flex items-start gap-3 shadow-[var(--surface-shadow)]">
+                  <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
                     <ShieldCheck className="w-4 h-4 text-primary" />
                   </div>
                   <div className="space-y-0.5">

@@ -5,6 +5,6 @@ export default async function handler(req, res) {
     return app(req, res);
   } catch (err) {
     console.error("Vercel Function Initialization Error:", err);
-    res.status(500).json({ error: "Vercel Init Crash: " + err.message, stack: err.stack });
+    res.status(500).json({ error: "Server gagal dimuat. Periksa log deployment." });
   }
 }

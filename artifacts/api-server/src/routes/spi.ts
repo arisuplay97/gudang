@@ -20,9 +20,16 @@ import {
     branchStocksTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../lib/auth";
+import { safeEqual } from "../lib/security";
 import { recordBranchStockMovement } from "./branch-stocks";
 
 const router: IRouter = Router();
+
+// Token feed QGIS hanya bisa dilihat ADMIN/SPI; nilainya berasal dari env server, bukan dari kode.
+router.get("/gis/feed-token", requireAuth, requireRole("SPI", "ADMIN"), (_req, res): void => {
+    const token = process.env.GIS_FEED_TOKEN;
+    res.json({ configured: Boolean(token && token.length >= 16), token: token && token.length >= 16 ? token : null });
+});
 
 // ─── SPI DASHBOARD DATA (Section 32) ───
 router.get("/spi/dashboard", requireAuth, requireRole("SPI", "ADMIN"), async (req, res): Promise<void> => {
@@ -314,10 +321,38 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
                 verifiedBy: req.session.userId,
             }).where(eq(materialTrackingTable.id, tracking.id));
 
-            // Update allocation status
+            // Update allocation status; selisih yang tidak terpasang menjadi kewajiban retur
+            // ke gudang dengan SLA 7 hari — tidak boleh menjadi stok cabang.
+            const [allocRow] = await tx.select({
+                quantity: installationAllocationsTable.quantity,
+                installedQty: installationAllocationsTable.installedQty,
+                returnedQty: installationAllocationsTable.returnedQty,
+            }).from(installationAllocationsTable)
+                .where(eq(installationAllocationsTable.id, evidence.allocationId));
+            const effectiveInstalled = allocRow?.installedQty ?? allocRow?.quantity ?? 0;
+            const returnObligation = Math.max(0, (allocRow?.quantity ?? 0) - effectiveInstalled - (allocRow?.returnedQty ?? 0));
+            const returnDue = new Date();
+            returnDue.setDate(returnDue.getDate() + 7);
             await tx.update(installationAllocationsTable).set({
                 status: "VERIFIED",
+                returnDueAt: returnObligation > 0 ? returnDue : null,
             }).where(eq(installationAllocationsTable.id, evidence.allocationId));
+
+            if (returnObligation > 0) {
+                await tx.insert(materialTrackingEventsTable).values({
+                    trackingId: tracking.id,
+                    eventType: "RETURN_OBLIGATION_CREATED",
+                    userId: req.session.userId,
+                    metadata: {
+                        allocationId: evidence.allocationId,
+                        quantity: allocRow?.quantity ?? 0,
+                        installedQty: effectiveInstalled,
+                        returnObligationQty: returnObligation,
+                        returnDueAt: returnDue.toISOString(),
+                        slaDays: 7,
+                    },
+                });
+            }
         } else {
             // DITOLAK — revert to MENUNGGU_PEMASANGAN & Rollback stok cabang
             await tx.update(materialTrackingTable).set({
@@ -326,6 +361,9 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
 
             await tx.update(installationAllocationsTable).set({
                 status: "REJECTED",
+                installedQty: null,
+                returnDueAt: null,
+                overdueNotifiedAt: null,
             }).where(eq(installationAllocationsTable.id, evidence.allocationId));
 
             // Kembalikan saldo fisik stok cabang karena pemasangan dibatalkan/ditolak
@@ -333,6 +371,7 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
                 .select({
                     itemId: stockOutItemsTable.itemId,
                     quantity: installationAllocationsTable.quantity,
+                    installedQty: installationAllocationsTable.installedQty,
                 })
                 .from(installationAllocationsTable)
                 .innerJoin(materialTrackingTable, eq(installationAllocationsTable.trackingId, materialTrackingTable.id))
@@ -340,7 +379,8 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
                 .where(eq(installationAllocationsTable.id, evidence.allocationId));
 
             if (allocItem && allocItem.itemId) {
-                const qtyRollback = Number(allocItem.quantity) || 1;
+                // Rollback hanya unit yang dilaporkan terpasang; selisihnya tidak pernah keluar dari stok.
+                const qtyRollback = Number(allocItem.installedQty ?? allocItem.quantity) || 1;
                 const [existingStock] = await tx.select().from(branchStocksTable)
                     .where(and(
                         eq(branchStocksTable.branchId, tracking.branchId),
@@ -394,14 +434,25 @@ router.post("/spi/verify/:evidenceUuid", requireAuth, requireRole("SPI", "ADMIN"
 
 // ─── GIS ENDPOINT — VERIFIED EVIDENCE ONLY (Section 16, 36) ───
 router.get("/gis/material-locations", async (req, res, next): Promise<void> => {
-    // Allow interactive session OR direct QGIS desktop client token
-    const isQgisAccess =
-        req.query.token === "sigaplek-qgis" ||
-        Boolean(req.query.apiKey) ||
-        Boolean(req.headers["x-gis-token"]);
+    // Akses: sesi login (SPI/ADMIN, atau CABANG terbatas cabangnya sendiri), atau klien QGIS desktop dengan token rahasia dari env GIS_FEED_TOKEN.
+    const feedToken = process.env.GIS_FEED_TOKEN;
+    const suppliedToken = String(req.headers["x-gis-token"] ?? req.query.token ?? "");
+    const isQgisAccess = Boolean(feedToken && feedToken.length >= 16 && suppliedToken && safeEqual(suppliedToken, feedToken));
 
-    if (!req.session?.userId && !isQgisAccess) {
-        return requireAuth(req, res, next);
+    let branchScope: number | null = null;
+    if (!isQgisAccess) {
+        if (!req.session?.userId) {
+            res.status(401).json({ error: "Unauthorized" });
+            return;
+        }
+        const role = String(req.session.userRole ?? "").toUpperCase();
+        if (role === "CABANG" && req.session.branchId) {
+            // Operator cabang (PWA) hanya menerima titik pemasangan cabangnya sendiri.
+            branchScope = Number(req.session.branchId);
+        } else if (!["SPI", "ADMIN"].includes(role)) {
+            res.status(403).json({ error: "Forbidden" });
+            return;
+        }
     }
 
     // Only return verified evidence locations (Section 16)
@@ -454,7 +505,14 @@ router.get("/gis/material-locations", async (req, res, next): Promise<void> => {
             eq(materialVerificationsTable.evidenceId, installationEvidenceTable.id),
             eq(materialVerificationsTable.status, "TERVERIFIKASI")
         ))
-        .where(eq(installationEvidenceTable.status, "TERVERIFIKASI"));
+        .where(
+            branchScope === null
+                ? eq(installationEvidenceTable.status, "TERVERIFIKASI")
+                : and(
+                    eq(installationEvidenceTable.status, "TERVERIFIKASI"),
+                    eq(materialTrackingTable.branchId, branchScope),
+                ),
+        );
 
     // Convert to GeoJSON FeatureCollection
     const features = locations.map(loc => ({

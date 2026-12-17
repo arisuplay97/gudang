@@ -69,7 +69,7 @@ export default function LaporanNilaiPage() {
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-muted/30">
+                  <TableRow className="bg-muted/60">
                     <TableHead className="w-12 text-center">#</TableHead>
                     <TableHead>Kategori</TableHead>
                     <TableHead className="text-right">Jumlah Barang</TableHead>
@@ -85,7 +85,7 @@ export default function LaporanNilaiPage() {
                       <TableCell className="text-right font-medium text-emerald-600">{formatCurrency(cat.totalValue)}</TableCell>
                     </TableRow>
                   ))}
-                  <TableRow className="bg-muted/20 font-bold">
+                  <TableRow className="bg-muted/60 font-bold">
                     <TableCell colSpan={2} className="text-right">Total</TableCell>
                     <TableCell className="text-right">{formatNumber(data.totalItems)}</TableCell>
                     <TableCell className="text-right text-emerald-600">{formatCurrency(data.totalValue)}</TableCell>

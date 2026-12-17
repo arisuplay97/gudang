@@ -16,6 +16,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Eye, ArrowLeftRight, FolderOpen, Search, Warehouse as WarehouseIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { ArrowLeftRight as FormHeaderIcon } from "lucide-react";
 
 interface Mutation {
   id: number;
@@ -188,7 +190,7 @@ export default function MutasiPage() {
         <CardContent className="p-0">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/40">
+              <TableRow className="bg-muted/60">
                 <TableHead className="w-[160px]">No. Referensi</TableHead>
                 <TableHead>Tanggal</TableHead>
                 <TableHead>Dari Gudang</TableHead>
@@ -264,23 +266,21 @@ export default function MutasiPage() {
 
       {/* Dialog Buat Mutasi */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Buat Mutasi Barang Antar Gudang</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
+        <DialogContent className={formDialogClass("md")}>
+          <FormDialogHeader icon={FormHeaderIcon} title="Buat Mutasi Barang Antar Gudang" />
+          <FormDialogBody className="space-y-4">
             <div className="space-y-1.5">
-              <Label>No. Referensi *</Label>
+              <Label>No. Referensi <span className="text-rose-500">*</span></Label>
               <Input
                 value={form.referenceNumber}
                 onChange={(e) => setForm((f) => ({ ...f, referenceNumber: e.target.value }))}
-                className="font-mono text-sm"
+                className="font-mono"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Dari Gudang Asal *</Label>
+                <Label>Dari Gudang Asal <span className="text-rose-500">*</span></Label>
                 <Select value={form.fromWarehouseId} onValueChange={(v) => setForm((f) => ({ ...f, fromWarehouseId: v }))}>
                   <SelectTrigger>
                     <SelectValue placeholder="Pilih gudang asal" />
@@ -296,7 +296,7 @@ export default function MutasiPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Ke Gudang Tujuan *</Label>
+                <Label>Ke Gudang Tujuan <span className="text-rose-500">*</span></Label>
                 <Select value={form.toWarehouseId} onValueChange={(v) => setForm((f) => ({ ...f, toWarehouseId: v }))}>
                   <SelectTrigger>
                     <SelectValue placeholder="Pilih gudang tujuan" />
@@ -314,9 +314,9 @@ export default function MutasiPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="col-span-2 space-y-1.5">
-                <Label>Pilih Barang *</Label>
+                <Label>Pilih Barang <span className="text-rose-500">*</span></Label>
                 <Select value={form.itemId} onValueChange={(v) => setForm((f) => ({ ...f, itemId: v }))}>
                   <SelectTrigger>
                     <SelectValue placeholder="Pilih barang" />
@@ -332,7 +332,7 @@ export default function MutasiPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label>Jumlah *</Label>
+                <Label>Jumlah <span className="text-rose-500">*</span></Label>
                 <Input
                   type="number"
                   min="1"
@@ -359,10 +359,9 @@ export default function MutasiPage() {
                 placeholder="Alasan mutasi atau instruksi pengiriman..."
               />
             </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
               Batal
             </Button>
             <Button
@@ -371,7 +370,7 @@ export default function MutasiPage() {
             >
               {saveMutation.isPending ? "Menyimpan..." : "Simpan Mutasi"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -385,7 +384,7 @@ export default function MutasiPage() {
             <div className="py-8 text-center text-sm text-muted-foreground">Memuat detail mutasi...</div>
           ) : viewData ? (
             <div className="space-y-4 text-sm py-2">
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-muted/40">
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-muted/60">
                 <div>
                   <span className="text-xs text-muted-foreground">No. Referensi</span>
                   <p className="font-mono font-medium text-foreground">{viewData.referenceNo ?? viewData.referenceNumber}</p>
@@ -412,10 +411,10 @@ export default function MutasiPage() {
               )}
 
               {Array.isArray(viewData.items) && viewData.items.length > 0 && (
-                <div className="border rounded-lg overflow-hidden mt-3">
+                <div className="rounded-lg overflow-hidden mt-3 shadow-[var(--surface-shadow)]">
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-muted/40">
+                      <TableRow className="bg-muted/60">
                         <TableHead className="text-xs">Barang</TableHead>
                         <TableHead className="text-right text-xs">Jumlah</TableHead>
                       </TableRow>

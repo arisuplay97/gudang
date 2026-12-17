@@ -4,8 +4,8 @@
   "description": "Sistem Informasi Manajemen Operasional & Logistik Perumdam Tirta Ardhia Rinjani",
   "start_url": "/?mode=pwa",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0284c7",
+  "background_color": "#F1F2F4",
+  "theme_color": "#1F6FEB",
   "orientation": "portrait-primary",
   "icons": [
     {

@@ -13,7 +13,7 @@ import {
   ListItemsQueryParams, CreateItemBody, GetItemParams, UpdateItemParams, UpdateItemBody,
   DeleteItemParams, GetItemByBarcodeParams,
 } from "@workspace/api-zod";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 
 const router: IRouter = Router();
 
@@ -324,7 +324,7 @@ router.get("/items/:id/stock-card", requireAuth, async (req, res): Promise<void>
 });
 
 // POST /items/import — Import massal master material dari file Excel (.xlsx)
-router.post("/items/import", requireAuth, async (req, res): Promise<void> => {
+router.post("/items/import", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const { items } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: "Data material tidak boleh kosong" });
@@ -451,7 +451,7 @@ router.get("/items/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // POST /items
-router.post("/items", requireAuth, async (req, res): Promise<void> => {
+router.post("/items", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const parsed = CreateItemBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
@@ -475,7 +475,7 @@ router.post("/items", requireAuth, async (req, res): Promise<void> => {
 });
 
 // PATCH /items/:id
-router.patch("/items/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/items/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const params = UpdateItemParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const parsed = UpdateItemBody.safeParse(req.body);
@@ -496,7 +496,7 @@ router.patch("/items/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // DELETE /items/:id
-router.delete("/items/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/items/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   try {
     const params = DeleteItemParams.safeParse(req.params);
     if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
@@ -570,12 +570,12 @@ router.delete("/items/:id", requireAuth, async (req, res): Promise<void> => {
     });
   } catch (error: any) {
     console.error("Error deleting item:", error);
-    res.status(500).json({ error: error.message || "Gagal memproses penghapusan barang" });
+    res.status(500).json({ error: "Gagal memproses penghapusan barang" });
   }
 });
 
 // POST /import/items
-router.post("/import/items", requireAuth, async (req, res): Promise<void> => {
+router.post("/import/items", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const { items } = req.body as { items: unknown[] };
   if (!Array.isArray(items)) { res.status(400).json({ error: "items must be array" }); return; }
 
@@ -596,7 +596,7 @@ router.post("/import/items", requireAuth, async (req, res): Promise<void> => {
 });
 
 // POST /items/backfill-barcodes — generate barcode for existing items without one
-router.post("/items/backfill-barcodes", requireAuth, async (req, res): Promise<void> => {
+router.post("/items/backfill-barcodes", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const rows = await db.select({ id: itemsTable.id, code: itemsTable.code }).from(itemsTable).where(isNull(itemsTable.barcode));
   let updated = 0;
   for (const row of rows) {

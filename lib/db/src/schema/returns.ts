@@ -28,6 +28,8 @@ export const returnItemsTable = pgTable("return_items", {
   unitPrice: numeric("unit_price", { precision: 15, scale: 2 }).default("0"),
   serialNumber: text("serial_number"),
   notes: text("notes"),
+  // Bila retur ini melunasi selisih alokasi pemasangan (unit tidak terpasang wajib kembali ke gudang).
+  allocationId: integer("allocation_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

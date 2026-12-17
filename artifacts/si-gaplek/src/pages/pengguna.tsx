@@ -14,7 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Pencil, Trash2, Users, FolderOpen, Building2, ShieldCheck, Warehouse, UserCheck, KeyRound, Wrench } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, FolderOpen, Building2, ShieldCheck, Warehouse, UserCheck, KeyRound, Wrench, UserPlus } from "lucide-react";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter, FormSection, Field, ConfirmDialog } from "@/components/form-kit";
 import { useToast } from "@/hooks/use-toast";
 
 interface User {
@@ -49,6 +50,8 @@ export default function PenggunaPage() {
     password: "",
     isActive: true,
   });
+  const needsBranch = form.role === "CABANG" || form.role === "TEKNISI";
+  const branchRequired = form.role === "CABANG";
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -224,11 +227,11 @@ export default function PenggunaPage() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
       >
-        <Card className="border border-border shadow-xs overflow-hidden">
+        <Card className="overflow-hidden">
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/40">
+                <TableRow className="bg-muted/60">
                   <TableHead className="font-semibold">Username</TableHead>
                   <TableHead className="font-semibold">Nama Lengkap</TableHead>
                   <TableHead className="font-semibold">Peran (Role)</TableHead>
@@ -334,172 +337,137 @@ export default function PenggunaPage() {
 
       {/* Modal Dialog Form Tambah / Edit */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">
-              {editing ? `Edit Pengguna @${editing.username}` : "Tambah Pengguna Baru"}
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              {editing ? "Perbarui informasi akun, peran, atau reset kata sandi." : "Lengkapi data untuk membuat akun pengguna baru sistem."}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className={formDialogClass("md")}>
+          <FormDialogHeader
+            icon={editing ? Pencil : UserPlus}
+            title={editing ? `Ubah pengguna @${editing.username}` : "Tambah pengguna baru"}
+            description={editing ? "Perbarui informasi akun, peran, atau reset kata sandi." : "Lengkapi data untuk membuat akun pengguna baru."}
+          />
 
-          <div className="space-y-3.5 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Username *</Label>
-                <Input
-                  value={form.username}
-                  onChange={(e) => setForm((f) => ({ ...f, username: e.target.value.toLowerCase().trim() }))}
-                  placeholder="contoh: petugas_praya"
-                  disabled={!!editing}
-                  className="h-9 text-xs font-mono"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold flex items-center justify-between">
-                  <span>{editing ? "Reset Password" : "Password *"}</span>
-                  {editing && <span className="text-[10px] text-muted-foreground font-normal">Opsional</span>}
-                </Label>
-                <Input
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder={editing ? "Kosongkan jika tak diubah" : "Minimal 6 karakter"}
-                  className="h-9 text-xs"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Nama Lengkap *</Label>
-              <Input
-                value={form.fullName}
-                onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                placeholder="Nama lengkap petugas"
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Alamat Email</Label>
-              <Input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                placeholder="nama@pdamlomboktengah.co.id"
-                className="h-9 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Peran (Role) *</Label>
-                <Select
-                  value={form.role}
-                  onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}
-                >
-                  <SelectTrigger className="h-9 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ADMIN">Administrator</SelectItem>
-                    <SelectItem value="GUDANG">Staff Gudang</SelectItem>
-                    <SelectItem value="CABANG">Operator Cabang</SelectItem>
-                    <SelectItem value="TEKNISI">Teknisi Lapangan</SelectItem>
-                    <SelectItem value="SPI">Auditor SPI</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Status Akun</Label>
-                <div className="flex items-center gap-2 pt-1.5">
-                  <Switch
-                    checked={form.isActive}
-                    onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
+          <FormDialogBody>
+            <FormSection step={1} title="Identitas akun">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Nama lengkap" required className="sm:col-span-2">
+                  <Input
+                    value={form.fullName}
+                    onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                    placeholder="Nama lengkap petugas"
                   />
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {form.isActive ? "Aktif" : "Nonaktif"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Branch selector if role is CABANG or TEKNISI */}
-            {(form.role === "CABANG" || form.role === "TEKNISI") && (
-              <div className="space-y-1.5 p-3 rounded-lg border border-sky-200 bg-sky-50/50 dark:bg-sky-950/20 animate-in fade-in">
-                <Label className="text-xs font-semibold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5 text-sky-600" />
-                  Penugasan Wilayah Cabang *
-                </Label>
-                <Select
-                  value={form.branchId}
-                  onValueChange={(v) => setForm((f) => ({ ...f, branchId: v }))}
+                </Field>
+                <Field label="Username" required hint={editing ? "Username tidak dapat diubah." : "Huruf kecil, angka, titik, strip; 3–50 karakter."}>
+                  <Input
+                    value={form.username}
+                    onChange={(e) => setForm((f) => ({ ...f, username: e.target.value.toLowerCase().trim() }))}
+                    placeholder="contoh: petugas_praya"
+                    disabled={!!editing}
+                    autoComplete="off"
+                    className="font-mono"
+                  />
+                </Field>
+                <Field
+                  label={editing ? "Reset password" : "Password"}
+                  required={!editing}
+                  optional={!!editing}
+                  hint={editing ? "Kosongkan jika tidak diubah." : "Minimal 8 karakter, berisi huruf dan angka."}
                 >
-                  <SelectTrigger className="h-9 text-xs bg-background">
-                    <SelectValue placeholder="Pilih cabang wilayah..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {branches?.map((b) => (
-                      <SelectItem key={b.id} value={String(b.id)}>
-                        {b.name}{b.code ? ` (${b.code})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-[10px] text-muted-foreground">
-                  Pengguna hanya dapat memproses penerimaan dan pemasangan material pada wilayah cabang ini.
-                </p>
+                  <Input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder="••••••••"
+                    autoComplete="new-password"
+                  />
+                </Field>
+                <Field label="Alamat email" optional className="sm:col-span-2">
+                  <Input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    placeholder="nama@pdamlomboktengah.co.id"
+                  />
+                </Field>
               </div>
-            )}
-          </div>
+            </FormSection>
 
-          <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t">
-            <Button variant="outline" size="sm" onClick={() => setDialogOpen(false)}>
+            <FormSection step={2} title="Akses & penugasan" description="Peran menentukan menu dan data yang bisa diakses.">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Peran (role)" required>
+                  <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ADMIN">Administrator</SelectItem>
+                      <SelectItem value="GUDANG">Staff Gudang</SelectItem>
+                      <SelectItem value="CABANG">Operator Cabang</SelectItem>
+                      <SelectItem value="TEKNISI">Teknisi Lapangan</SelectItem>
+                      <SelectItem value="SPI">Auditor SPI</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Status akun">
+                  <label className="flex h-10 cursor-pointer items-center justify-between gap-3 rounded-[10px] bg-muted/60 px-3.5">
+                    <span className="text-[13.5px] font-medium text-foreground">{form.isActive ? "Aktif" : "Nonaktif"}</span>
+                    <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />
+                  </label>
+                </Field>
+
+                {needsBranch && (
+                  <Field
+                    label="Cabang penugasan"
+                    required={branchRequired}
+                    className="animate-in fade-in sm:col-span-2"
+                    hint="Pengguna hanya dapat memproses penerimaan dan pemasangan material di cabang ini."
+                  >
+                    <Select value={form.branchId} onValueChange={(v) => setForm((f) => ({ ...f, branchId: v }))}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Pilih cabang…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {branches?.map((b) => (
+                          <SelectItem key={b.id} value={String(b.id)}>
+                            {b.name}{b.code ? ` (${b.code})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+              </div>
+            </FormSection>
+          </FormDialogBody>
+
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
               Batal
             </Button>
             <Button
-              size="sm"
               onClick={() => save.mutate()}
               disabled={
                 !form.username ||
                 !form.fullName ||
-                (!editing && (!form.password || form.password.length < 6)) ||
-                (form.role === "CABANG" && !form.branchId) ||
+                (!editing && (!form.password || form.password.length < 8)) ||
+                (branchRequired && !form.branchId) ||
                 save.isPending
               }
             >
-              {save.isPending ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Buat Akun"}
+              {save.isPending ? "Menyimpan…" : editing ? "Simpan perubahan" : "Buat akun"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Modal Dialog Konfirmasi Hapus */}
-      <Dialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Hapus Pengguna</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">
-              Apakah Anda yakin ingin menghapus akun pengguna ini? Tindakan ini tidak dapat dibatalkan.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setDeleteId(null)}>
-              Batal
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => deleteId && del.mutate(deleteId)}
-              disabled={del.isPending}
-            >
-              {del.isPending ? "Menghapus..." : "Hapus Pengguna"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteId !== null}
+        onOpenChange={(o) => !o && setDeleteId(null)}
+        title="Hapus pengguna?"
+        description="Akun ini tidak bisa login lagi. Tindakan ini tidak dapat dibatalkan."
+        confirmLabel="Hapus pengguna"
+        pendingLabel="Menghapus…"
+        pending={del.isPending}
+        onConfirm={() => deleteId && del.mutate(deleteId)}
+      />
     </div>
   );
 }

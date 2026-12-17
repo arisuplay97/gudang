@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth-context";
 import { roleLabel } from "@/lib/utils";
@@ -69,7 +69,35 @@ import {
   Wrench,
   Sparkles,
   Smartphone,
+  UserCog,
 } from "lucide-react";
+import {
+  ArrowUUpLeft,
+  Buildings,
+  ChartBar,
+  ChartPieSlice,
+  ClipboardText,
+  ClockCounterClockwise,
+  Coins,
+  MapTrifold,
+  Path,
+  Package as PhPackage,
+  Ruler as PhRuler,
+  Truck as PhTruck,
+  Wrench as PhWrench,
+  Pipe,
+  QrCode,
+  Receipt,
+  SealCheck,
+  Sparkle,
+  SquaresFour,
+  Stack,
+  Tag,
+  UserGear,
+  UserList,
+  UsersThree,
+  type Icon as PhosphorIcon,
+} from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/lib/auth-context";
 import NotificationCenter from "@/components/notification-center";
@@ -79,7 +107,7 @@ import { FloatingBottomDock } from "@/components/mobile/floating-bottom-dock";
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ElementType;
+  icon: PhosphorIcon;
   roles: Role[];
   badge?: string;
 }
@@ -96,7 +124,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Dashboard Utama",
         href: "/",
-        icon: LayoutDashboard,
+        icon: SquaresFour,
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -104,10 +132,10 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "MASTER",
     items: [
-      { label: "Material", href: "/master/barang", icon: Package, roles: ["ADMIN", "GUDANG"] },
-      { label: "Kategori", href: "/master/kategori", icon: Tags, roles: ["ADMIN", "GUDANG"] },
-      { label: "Satuan", href: "/master/satuan", icon: Ruler, roles: ["ADMIN", "GUDANG"] },
-      { label: "Cabang", href: "/master/gudang", icon: Warehouse, roles: ["ADMIN"] },
+      { label: "Material", href: "/master/barang", icon: PhPackage, roles: ["ADMIN", "GUDANG"] },
+      { label: "Kategori", href: "/master/kategori", icon: Tag, roles: ["ADMIN", "GUDANG"] },
+      { label: "Satuan", href: "/master/satuan", icon: PhRuler, roles: ["ADMIN", "GUDANG"] },
+      { label: "Cabang", href: "/master/gudang", icon: Buildings, roles: ["ADMIN"] },
     ],
   },
   {
@@ -116,7 +144,7 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Sisa Stok Cabang",
         href: "/cabang/stok-material",
-        icon: Layers,
+        icon: Stack,
         roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
@@ -124,36 +152,36 @@ const NAV_SECTIONS: NavSection[] = [
   {
     title: "TRANSAKSI",
     items: [
-      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: PackageMinus, roles: ["ADMIN", "GUDANG"] },
-      { label: "Penerimaan (Scan QR)", href: "/cabang/receive", icon: ScanBarcode, roles: ["ADMIN", "CABANG"] },
-      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: Ruler, roles: ["ADMIN", "CABANG"] },
-      { label: "Retur Material", href: "/transaksi/retur", icon: RotateCcw, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Distribusi (Keluar)", href: "/transaksi/keluar", icon: PhTruck, roles: ["ADMIN", "GUDANG"] },
+      { label: "Penerimaan (Scan QR)", href: "/cabang/receive", icon: QrCode, roles: ["ADMIN", "CABANG"] },
+      { label: "Pemasangan Material", href: "/cabang/pemasangan", icon: PhWrench, roles: ["ADMIN", "CABANG"] },
+      { label: "Retur Material", href: "/transaksi/retur", icon: ArrowUUpLeft, roles: ["ADMIN", "GUDANG", "CABANG"] },
     ],
   },
   {
     title: "TRACKING",
     items: [
-      { label: "Material Tracking", href: "/cabang/tracking", icon: MapPin, roles: ["ADMIN", "GUDANG", "CABANG"] },
+      { label: "Material Tracking", href: "/cabang/tracking", icon: Path, roles: ["ADMIN", "GUDANG", "CABANG"] },
     ],
   },
   {
     title: "AUDIT / SPI",
     items: [
-      { label: "Dashboard Audit", href: "/spi/dashboard", icon: BarChart3, roles: ["ADMIN", "SPI"] },
-      { label: "Verifikasi", href: "/spi/verifikasi", icon: ScrollText, roles: ["ADMIN", "SPI"] },
-      { label: "Peta Material", href: "/spi/gis", icon: MapPin, roles: ["ADMIN", "SPI"] },
-      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: ClipboardList, roles: ["ADMIN", "SPI"] },
+      { label: "Dashboard Audit", href: "/spi/dashboard", icon: ChartPieSlice, roles: ["ADMIN", "SPI"] },
+      { label: "Verifikasi", href: "/spi/verifikasi", icon: SealCheck, roles: ["ADMIN", "SPI"] },
+      { label: "Peta Material", href: "/spi/gis", icon: MapTrifold, roles: ["ADMIN", "SPI"] },
+      { label: "Laporan Audit SPI", href: "/spi/laporan-audit", icon: ClipboardText, roles: ["ADMIN", "SPI"] },
     ],
   },
   {
     title: "LAPORAN",
     items: [
-      { label: "Stok Cabang", href: "/laporan/stok", icon: BarChart3, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: Users, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Transaksi", href: "/laporan/transaksi", icon: FileSpreadsheet, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: Wrench, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
-      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: ScrollText, roles: ["ADMIN", "GUDANG", "SPI"] },
-      { label: "Audit Log", href: "/laporan/log", icon: ClipboardList, roles: ["ADMIN", "SPI"] },
+      { label: "Stok Cabang", href: "/laporan/stok", icon: ChartBar, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Produktivitas Teknisi", href: "/laporan/teknisi", icon: UsersThree, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Transaksi", href: "/laporan/transaksi", icon: Receipt, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Pemasangan Aksesoris", href: "/laporan/pemasangan-aksesoris", icon: Pipe, roles: ["ADMIN", "GUDANG", "CABANG", "SPI"] },
+      { label: "Nilai Inventaris", href: "/laporan/nilai", icon: Coins, roles: ["ADMIN", "GUDANG", "SPI"] },
+      { label: "Audit Log", href: "/laporan/log", icon: ClockCounterClockwise, roles: ["ADMIN", "SPI"] },
     ],
   },
   {
@@ -162,15 +190,26 @@ const NAV_SECTIONS: NavSection[] = [
       {
         label: "Tiara Assistant",
         href: "/ai-assistant",
-        icon: Sparkles,
+        icon: Sparkle,
         roles: ["ADMIN"],
         badge: "AI",
       },
       {
         label: "Pengguna",
         href: "/pengguna",
-        icon: Users,
+        icon: UserList,
         roles: ["ADMIN"],
+      },
+    ],
+  },
+  {
+    title: "AKUN",
+    items: [
+      {
+        label: "Pengaturan Akun",
+        href: "/pengaturan?tab=profil",
+        icon: UserGear,
+        roles: ["ADMIN", "GUDANG", "CABANG", "SPI"],
       },
     ],
   },
@@ -210,7 +249,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/laporan/log": "Audit Log",
   "/ai-assistant": "Tiara Assistant",
   "/pengguna": "Pengguna",
-  "/pengaturan": "Pengaturan Sistem",
+  "/pengaturan": "Pengaturan Akun",
   "/profil": "Profil Pengguna",
 };
 
@@ -238,27 +277,39 @@ function NavLink({
 
   if (!user || !item.roles.includes(user.role)) return null;
 
-  const isActive = item.href === "/" ? location === "/" : location.startsWith(item.href);
+  const hrefPath = item.href.split("?")[0];
+  const isActive = hrefPath === "/" ? location === "/" : location === hrefPath || location.startsWith(`${hrefPath}/`);
 
   const linkContent = (
     <button
+      type="button"
+      aria-current={isActive ? "page" : undefined}
       onClick={(e) => {
         e.preventDefault();
         navigate(item.href);
         onNavigate?.();
       }}
       className={cn(
-        "w-full flex items-center gap-3 rounded-lg text-sm transition-all duration-150 select-none",
-        collapsed ? "justify-center p-2.5" : "px-3 py-2",
+        "group relative flex w-full items-center gap-3 rounded-[10px] text-[13.5px] transition-colors duration-150 select-none",
+        collapsed ? "h-10 justify-center" : "h-9 px-2.5",
         isActive
-          ? "bg-primary/10 text-primary font-semibold shadow-2xs"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground font-normal"
+          ? "bg-primary/[0.09] font-semibold text-primary dark:bg-primary/[0.16]"
+          : "font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
       )}
     >
-      <item.icon className={cn("shrink-0 transition-colors", collapsed ? "w-5 h-5" : "w-4 h-4", isActive ? "text-primary" : "text-muted-foreground")} />
-      {!collapsed && <span className="flex-1 text-left truncate">{item.label}</span>}
+      {isActive && !collapsed && (
+        <span className="absolute -left-3 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
+      )}
+      <item.icon
+        weight={isActive ? "fill" : "duotone"}
+        className={cn(
+          "h-[19px] w-[19px] shrink-0 transition-colors",
+          isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+        )}
+      />
+      {!collapsed && <span className="flex-1 truncate text-left">{item.label}</span>}
       {item.badge && !collapsed && (
-        <span className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-2xs leading-none">
+        <span className="ml-auto rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
           {item.badge}
         </span>
       )}
@@ -306,9 +357,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     }
   }, [isDark]);
 
-  if (!user) return null;
-
-  const initials = user.fullName
+  const initials = (user?.fullName ?? "")
     .split(" ")
     .map((n) => n[0])
     .slice(0, 2)
@@ -348,53 +397,53 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     return items;
   }, [location]);
 
+  if (!user) return null;
+
   /* ── Sidebar content ── */
   const SidebarContent = ({ isCollapsed }: { isCollapsed: boolean }) => (
-    <div className="flex flex-col h-full bg-white dark:bg-card">
-      <div className={cn("border-b border-border/80", isCollapsed ? "p-3" : "p-4")}>
-        <div className={cn("flex items-center", isCollapsed ? "justify-center" : "gap-3")}>
-          <div className="w-10 h-10 rounded-xl bg-white p-1 border border-border/80 shadow-xs flex items-center justify-center shrink-0">
-            <img
-              src="/logo-perumdam.png"
-              alt="Logo Monitoring Aksesoris"
-              className="w-full h-full object-contain"
-            />
+    <div className="flex h-full flex-col">
+      <div className={cn("flex items-center", isCollapsed ? "flex-col gap-2 px-2 pb-2 pt-4" : "gap-2.5 px-4 pb-3 pt-4")}>
+        <img
+          src="/logo-perumdam.png"
+          alt="Logo Perumdam Tirta Ardhia Rinjani"
+          className="h-9 w-9 shrink-0 object-contain"
+        />
+        {!isCollapsed && (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13.5px] font-bold leading-tight tracking-[-0.01em] text-foreground">Monitoring Aksesoris</p>
+            <p className="truncate text-[11px] text-muted-foreground">Perumdam Tirta Ardhia Rinjani</p>
           </div>
-          {!isCollapsed && (
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-sm leading-tight text-foreground">Monitoring Aksesoris</p>
-              <p className="text-[11px] text-muted-foreground truncate">Perumdam Tirta Ardhia Rinjani</p>
-            </div>
-          )}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => setCollapsed(!isCollapsed)}
-                className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
-              >
-                {isCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {isCollapsed ? "Perbesar Sidebar" : "Kecilkan Sidebar"}
-            </TooltipContent>
-          </Tooltip>
-        </div>
+        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => setCollapsed(!isCollapsed)}
+              aria-label={isCollapsed ? "Perbesar sidebar" : "Kecilkan sidebar"}
+              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:flex"
+            >
+              {isCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={8}>
+            {isCollapsed ? "Perbesar Sidebar" : "Kecilkan Sidebar"}
+          </TooltipContent>
+        </Tooltip>
       </div>
 
-      <nav className={cn("flex-1 overflow-y-auto space-y-3", isCollapsed ? "p-2" : "px-3 py-2.5")}>
+      <nav className={cn("flex-1 space-y-4 overflow-y-auto pb-3 pt-1", isCollapsed ? "px-2" : "px-3")}>
         {NAV_SECTIONS.map((section, sIdx) => {
           const visibleItems = section.items.filter((item) => user && item.roles.includes(user.role));
           if (visibleItems.length === 0) return null;
 
           return (
-            <div key={section.title} className="space-y-1">
+            <div key={section.title}>
               {!isCollapsed ? (
-                <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/75 select-none">
+                <div className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted-foreground/70 select-none">
                   {section.title}
                 </div>
               ) : (
-                sIdx > 0 && <div className="my-1.5 border-t border-border/50 mx-1.5" />
+                sIdx > 0 && <div className="mx-auto mb-3 h-px w-6 rounded-full bg-border" />
               )}
 
               <div className="space-y-0.5">
@@ -411,26 +460,78 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
+
+      {/* Kartu akun */}
+      <div className={cn("p-2", isCollapsed && "flex flex-col items-center gap-1")}>
+        <div
+          className={cn(
+            "flex items-center rounded-xl bg-muted/70",
+            isCollapsed ? "flex-col gap-1 p-1.5" : "gap-2.5 p-2"
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              navigate("/pengaturan?tab=profil");
+              setSidebarOpen(false);
+            }}
+            title="Pengaturan Akun"
+            className={cn(
+              "flex min-w-0 items-center gap-2.5 rounded-lg text-left transition-opacity hover:opacity-80",
+              !isCollapsed && "flex-1"
+            )}
+          >
+            <Avatar className="h-9 w-9 shrink-0">
+              <AvatarFallback className="bg-primary text-[11px] font-bold text-primary-foreground">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            {!isCollapsed && (
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold leading-tight text-foreground">{user.fullName}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {user.branchName || roleLabel(user.role)}
+                </span>
+              </span>
+            )}
+          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={logout}
+                aria-label="Keluar"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side={isCollapsed ? "right" : "top"} sideOffset={8}>Keluar</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
     </div>
   );
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
-      {/* Desktop sidebar */}
+      {/* Desktop sidebar: menempel penuh di tepi layar (tidak floating) */}
       <aside
         className={cn(
-          "hidden lg:flex border-r border-border/80 bg-white dark:bg-card flex-col shrink-0 transition-all duration-300 ease-in-out",
-          collapsed ? "w-[68px]" : "w-60"
+          "hidden shrink-0 transition-[width] duration-300 ease-in-out lg:block",
+          collapsed ? "w-[84px]" : "w-[276px]"
         )}
       >
-        <SidebarContent isCollapsed={collapsed} />
+        <div className="h-full overflow-hidden bg-card">
+          <SidebarContent isCollapsed={collapsed} />
+        </div>
       </aside>
 
       {/* Mobile sidebar overlay (Non-Cabang) */}
       {sidebarOpen && user.role !== "CABANG" && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 w-64 bg-white dark:bg-card border-r border-border/80 flex flex-col">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="fixed inset-0 bg-slate-950/45 backdrop-blur-[3px]" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative z-10 m-2 w-[272px] overflow-hidden rounded-2xl bg-card shadow-2xl">
             <SidebarContent isCollapsed={false} />
           </aside>
         </div>
@@ -439,11 +540,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* ── TOPBAR ── */}
-        <header className="flex items-center gap-3 h-14 px-4 border-b border-border/80 bg-white dark:bg-card z-30 shrink-0">
+        <header className="z-30 flex h-16 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-md lg:px-6">
           {/* Mobile Native Header ala Image 1 (Khusus Layar HP / PWA - 0% Hamburger, 0% Desktop Sidebar) */}
           <div className="flex lg:hidden items-center justify-between w-full">
             <div className="flex items-center gap-2.5 min-w-0">
-              <Avatar className="w-8 h-8 rounded-xl border border-border/80 shrink-0">
+              <Avatar className="w-8 h-8 rounded-xl shrink-0 shadow-[var(--surface-shadow)]">
                 <AvatarFallback className="text-xs font-bold bg-sky-600 text-white rounded-xl">
                   {initials}
                 </AvatarFallback>
@@ -505,8 +606,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <Breadcrumb className="hidden sm:flex">
             <BreadcrumbList>
               {breadcrumbItems.map((item, i) => (
-                <BreadcrumbItem key={item.href}>
+                <Fragment key={`${i}-${item.href}`}>
+                  {/* Pemisah adalah <li> sendiri; tidak boleh berada di dalam <li> BreadcrumbItem. */}
                   {i > 0 && <BreadcrumbSeparator />}
+                  <BreadcrumbItem>
                   {i === breadcrumbItems.length - 1 ? (
                     <BreadcrumbPage>{item.label}</BreadcrumbPage>
                   ) : (
@@ -517,7 +620,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                       {item.label}
                     </BreadcrumbLink>
                   )}
-                </BreadcrumbItem>
+                  </BreadcrumbItem>
+                </Fragment>
               ))}
             </BreadcrumbList>
           </Breadcrumb>
@@ -539,11 +643,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               // Dispatch event for GlobalSearch component to handle
               window.dispatchEvent(new CustomEvent("open-command-palette"));
             }}
-            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-muted/40 hover:bg-muted text-sm text-muted-foreground transition-colors max-w-[260px] w-full"
+            className="hidden h-10 w-full max-w-[340px] items-center gap-2.5 rounded-xl bg-card px-3.5 text-sm text-muted-foreground shadow-[0_0_0_1px_rgb(16_24_40/0.06),0_1px_2px_rgb(16_24_40/0.05)] transition-shadow hover:shadow-[0_0_0_1px_rgb(16_24_40/0.1),0_4px_12px_-4px_rgb(16_24_40/0.12)] md:flex dark:shadow-[0_0_0_1px_rgb(255_255_255/0.08)]"
           >
-            <Search className="w-4 h-4 shrink-0" />
-            <span className="flex-1 text-left truncate">Cari material, transaksi...</span>
-            <kbd className="hidden lg:inline-flex items-center gap-0.5 text-[10px] font-medium bg-background border rounded px-1.5 py-0.5">
+            <Search className="h-4 w-4 shrink-0" />
+            <span className="flex-1 truncate text-left">Cari material, transaksi, menu…</span>
+            <kbd className="hidden items-center gap-0.5 rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground lg:inline-flex">
               <span className="text-xs">⌘</span>K
             </kbd>
           </button>
@@ -563,7 +667,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
           {/* Branch badge for Cabang users */}
           {user.branchName && (
-            <Badge variant="outline" className="hidden md:flex items-center gap-1.5 text-xs text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 font-medium">
+            <Badge variant="outline" className="hidden h-8 items-center gap-1.5 border-transparent bg-sky-500/10 px-3 text-xs font-semibold text-sky-700 md:flex dark:text-sky-300">
               <Building2 className="w-3.5 h-3.5 text-sky-600" />
               {user.branchName}
             </Badge>
@@ -588,8 +692,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           {/* User avatar / menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="gap-2 px-2 h-9 shrink-0">
-                <Avatar className="w-7 h-7">
+              <Button variant="ghost" className="h-10 shrink-0 gap-2 rounded-xl px-1.5 pr-2.5">
+                <Avatar className="h-8 w-8">
                   <AvatarFallback className="text-[10px] bg-primary text-primary-foreground">
                     {initials}
                   </AvatarFallback>
@@ -600,7 +704,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 <ChevronDown className="w-3.5 h-3.5 text-muted-foreground hidden lg:block" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuLabel>
                 <p className="font-medium">{user.fullName}</p>
                 <p className="text-xs text-muted-foreground font-normal">@{user.username}</p>
@@ -619,8 +723,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 className="cursor-pointer"
                 onClick={() => navigate("/pengaturan?tab=profil")}
               >
-                <User className="w-4 h-4 mr-2" />
-                Profil Pengguna
+                <UserCog className="w-4 h-4 mr-2" />
+                Pengaturan Akun
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="cursor-pointer"

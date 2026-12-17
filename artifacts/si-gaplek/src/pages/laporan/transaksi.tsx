@@ -100,7 +100,7 @@ export default function LaporanTransaksiPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead>Tanggal</TableHead><TableHead>Tipe</TableHead><TableHead>No. Referensi</TableHead>
                   <TableHead>Status</TableHead><TableHead className="text-right">Jml Item</TableHead><TableHead>Operator</TableHead>
                 </TableRow>

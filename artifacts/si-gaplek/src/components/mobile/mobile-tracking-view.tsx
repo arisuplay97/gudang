@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, escapeHtml } from "@/lib/utils";
 import {
   ChevronLeft,
   Search,
@@ -216,7 +216,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
       default:
         return {
           label: "Diproses",
-          color: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200",
+          color: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-border",
           dotColor: "bg-slate-500",
         };
     }
@@ -239,21 +239,21 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
         <div className="flex items-center justify-between">
           <button
             onClick={() => setSelectedItem(null)}
-            className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 active:scale-95 transition-all shadow-2xs"
+            className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 active:scale-95 transition-all shadow-[var(--surface-shadow)]"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="text-center min-w-0 px-2">
-            <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+            <p className="text-[10px] text-slate-400 font-semibold">
               No. Surat Jalan
             </p>
-            <p className="font-mono text-sm font-extrabold text-slate-900 dark:text-white truncate">
+            <p className="font-mono text-sm font-semibold text-slate-900 dark:text-white truncate">
               #{selectedItem.referenceNo}
             </p>
           </div>
           <button
             onClick={() => copyToClipboard(selectedItem.referenceNo)}
-            className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 active:scale-95 transition-all shadow-2xs"
+            className="w-10 h-10 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-slate-800 dark:text-slate-100 hover:bg-slate-100 active:scale-95 transition-all shadow-[var(--surface-shadow)]"
             title="Salin No. SPK"
           >
             {copiedId === selectedItem.referenceNo ? (
@@ -268,7 +268,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
         <div className="grid grid-cols-2 gap-2.5">
           <button
             onClick={() => setGisModalOpen(true)}
-            className="flex items-center justify-center gap-2 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:border-emerald-400 active:scale-95 transition-all text-xs font-bold text-slate-800 dark:text-slate-100"
+            className="flex items-center justify-center gap-2 p-3 rounded-2xl bg-white dark:bg-slate-900 active:scale-95 transition-all text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-[var(--surface-shadow)]"
           >
             <MapPin className="w-4 h-4 text-emerald-600" />
             Peta Titik GIS
@@ -276,7 +276,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
 
           <button
             onClick={() => navigate(`/cabang/receive?shipment=${selectedItem.referenceNo}`)}
-            className="flex items-center justify-center gap-2 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:border-blue-400 active:scale-95 transition-all text-xs font-bold text-slate-800 dark:text-slate-100"
+            className="flex items-center justify-center gap-2 p-3 rounded-2xl bg-white dark:bg-slate-900 active:scale-95 transition-all text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-[var(--surface-shadow)]"
           >
             <Truck className="w-4 h-4 text-blue-600" />
             Terima Barang
@@ -284,14 +284,14 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
         </div>
 
         {/* Shipment Overview Card (No Water Drops, Clean Icons) */}
-        <div className="p-4.5 rounded-[24px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs flex items-center justify-between">
+        <div className="p-4.5 rounded-[24px] bg-white dark:bg-slate-900 flex items-center justify-between shadow-[var(--surface-shadow)]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 shadow-2xs">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 shadow-2xs">
               <Truck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-mono text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                <span className="font-mono text-sm font-semibold text-slate-900 dark:text-white truncate">
                   #{selectedItem.referenceNo}
                 </span>
                 <button
@@ -311,15 +311,15 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
             </div>
           </div>
 
-          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${badge.color}`}>
+          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${badge.color}`}>
             {badge.label}
           </span>
         </div>
 
         {/* Route / Alur Perjalanan Timeline */}
-        <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-            <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+        <div className="p-5 rounded-[26px] bg-white dark:bg-slate-900 space-y-4 shadow-[var(--surface-shadow)]">
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
               Alur Distribusi Material
             </h3>
             <span className="text-[11px] text-slate-400 font-mono">
@@ -330,11 +330,11 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
           <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
             {/* Step 1: SPK Created */}
             <div className="relative">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shadow-2xs">
+              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-semibold shadow-2xs">
                 ✓
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">Surat Jalan Diterbitkan</p>
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">Surat Jalan Diterbitkan</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Gudang Utama Perumdam • {selectedItem.createdAt ? formatDate(selectedItem.createdAt) : "Terverifikasi"}
                 </p>
@@ -343,11 +343,11 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
 
             {/* Step 2: Preparing */}
             <div className="relative">
-              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shadow-2xs">
+              <div className="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-semibold shadow-2xs">
                 ✓
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">Material Dirilis Armada</p>
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">Material Dirilis Armada</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {selectedItem.totalQuantity || selectedItem.quantity} unit aksesoris disiapkan kurir
                 </p>
@@ -357,7 +357,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
             {/* Step 3: In Transit / Diterima */}
             <div className="relative">
               <div
-                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shadow-2xs ${
+                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold shadow-2xs ${
                   isReceived
                     ? "bg-emerald-600 text-white"
                     : "bg-blue-600 text-white animate-pulse"
@@ -366,7 +366,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
                 {isReceived ? "✓" : "●"}
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">
                   {isReceived ? "Diterima Fisik di Cabang" : "Dalam Pengiriman Menuju Cabang"}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -380,7 +380,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
             {/* Step 4: Installation */}
             <div className="relative">
               <div
-                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shadow-2xs ${
+                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold shadow-2xs ${
                   isInstalled
                     ? "bg-emerald-600 text-white"
                     : isReceived
@@ -391,7 +391,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
                 {isInstalled ? "✓" : "○"}
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">
                   {isInstalled ? "Pemasangan Lapangan Selesai" : "Menunggu Pemasangan Teknisi"}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -405,7 +405,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
             {/* Step 5: Verified GIS */}
             <div className="relative">
               <div
-                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shadow-2xs ${
+                className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold shadow-2xs ${
                   isVerified
                     ? "bg-emerald-600 text-white"
                     : "bg-slate-200 dark:bg-slate-800 text-slate-400"
@@ -414,7 +414,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
                 {isVerified ? "✓" : "○"}
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">
                   {isVerified ? "Terverifikasi Audit GIS" : "Audit Verifikasi Akhir SPI"}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -441,7 +441,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
   return (
     <div className="space-y-3.5 px-4 pt-2 pb-10">
       {/* ── Tab Switcher Dock: List vs Map ── */}
-      <div className="grid grid-cols-2 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800 text-xs font-bold">
+      <div className="grid grid-cols-2 p-1 rounded-2xl bg-slate-200/70 dark:bg-slate-800 text-xs font-semibold">
         <button
           onClick={() => setActiveTab("list")}
           className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl transition-all ${
@@ -488,7 +488,7 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari no. resi, SPK, atau material..."
-              className="pl-10 h-11 text-xs rounded-2xl bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-2xs font-sans text-slate-900 dark:text-white"
+              className="pl-10 h-11 text-xs rounded-2xl bg-white dark:bg-slate-900 border-border shadow-[var(--surface-shadow)] font-sans text-slate-900 dark:text-white"
             />
           </div>
 
@@ -503,11 +503,11 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
               <button
                 key={f.id}
                 onClick={() => setFilterStatus(f.id)}
-                className={`px-3.5 py-1.5 rounded-full font-bold transition-all shrink-0 text-xs ${
-                  filterStatus === f.id
-                    ? "bg-slate-900 dark:bg-blue-600 text-white shadow-2xs"
-                    : "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                }`}
+                className={`px-3.5 py-1.5 rounded-full font-semibold transition-all shrink-0 text-xs ${
+ filterStatus === f.id
+ ?"bg-slate-900 dark:bg-blue-600 text-white shadow-2xs"
+ :"bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900"
+ }`}
               >
                 {f.label}
               </button>
@@ -520,14 +520,14 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
               {[1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-28 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 animate-pulse"
+                  className="h-28 rounded-3xl bg-white dark:bg-slate-900 animate-pulse shadow-[var(--surface-shadow)]"
                 />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2">
+            <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-border text-center space-y-2">
               <Truck className="w-8 h-8 mx-auto text-slate-400" />
-              <p className="text-xs font-bold text-slate-900 dark:text-white">Tidak Ada Pengiriman</p>
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">Tidak Ada Pengiriman</p>
               <p className="text-[11px] text-slate-500">
                 Tidak ada data distribusi yang cocok dengan filter saat ini.
               </p>
@@ -540,18 +540,18 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
                   <div
                     key={item.id}
                     onClick={() => setSelectedItem(item)}
-                    className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2.5 hover:border-blue-400 active:scale-[0.99] transition-all cursor-pointer"
+                    className="p-4 rounded-3xl bg-white dark:bg-slate-900 space-y-2.5 active:scale-[0.99] transition-all cursor-pointer shadow-[var(--surface-shadow)]"
                   >
                     {/* Top Row: Status badge + Tracking Number + Chevron */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badge.color}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badge.color}`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${badge.dotColor}`} />
                           {badge.label}
                         </span>
-                        <span className="font-mono text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate">
                           #{item.referenceNo}
                         </span>
                       </div>
@@ -565,12 +565,12 @@ export function MobileTrackingView({ items, isLoading }: MobileTrackingViewProps
                     </p>
 
                     {/* Bottom Row: Timestamp */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-border">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {item.createdAt ? formatDate(item.createdAt) : "Hari Ini"}
                       </span>
-                      <span className="font-bold text-blue-600 dark:text-blue-400 text-[11px]">
+                      <span className="font-semibold text-blue-600 dark:text-blue-400 text-[11px]">
                         Lihat Alur & Peta →
                       </span>
                     </div>
@@ -661,13 +661,13 @@ function MobileBranchGisMap({
   return (
     <div className="space-y-3">
       {/* Map Header Status Banner */}
-      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between">
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-between shadow-[var(--surface-shadow)]">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-900 dark:text-white">
+            <p className="text-xs font-semibold text-slate-900 dark:text-white">
               {locations.length} Titik Pemasangan Terverifikasi
             </p>
             <p className="text-[10px] text-slate-400">{branchName} • Lombok Tengah</p>
@@ -687,7 +687,7 @@ function MobileBranchGisMap({
       </div>
 
       {/* Map Viewport */}
-      <div className="h-[360px] sm:h-[420px] w-full rounded-3xl overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-xs relative bg-slate-100 dark:bg-slate-900">
+      <div className="h-[360px] sm:h-[420px] w-full rounded-3xl overflow-hidden shadow-xs relative bg-slate-100 dark:bg-slate-900">
         <div ref={containerRef} style={{ height: "100%", width: "100%", zIndex: 1 }} />
 
         {/* Loading overlay if fetching */}
@@ -702,11 +702,11 @@ function MobileBranchGisMap({
 
       {/* Bottom Inspection Card when Marker is Selected */}
       {selectedPoint && (
-        <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-md space-y-2.5 animate-in fade-in-50 slide-in-from-bottom-2">
+        <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 shadow-md space-y-2.5 animate-in fade-in-50 slide-in-from-bottom-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
+              <span className="text-xs font-semibold text-slate-900 dark:text-white">
                 {selectedPoint.itemName || "Material Aksesoris"}
               </span>
             </div>
@@ -718,16 +718,16 @@ function MobileBranchGisMap({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-border">
             <div>
               <span className="text-slate-400 block">Surat Jalan (SPK):</span>
-              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                 #{selectedPoint.referenceNo}
               </span>
             </div>
             <div>
               <span className="text-slate-400 block">Kuantitas Pasang:</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                 {selectedPoint.allocationQuantity || 1} Unit
               </span>
             </div>
@@ -776,9 +776,9 @@ function LightweightGisMapDialog({
         .addTo(map)
         .bindPopup(`
           <div style="font-size: 12px; line-height: 1.4; padding: 4px;">
-            <p style="font-weight: bold; margin: 0 0 2px 0;">${item?.itemName || "Material"}</p>
-            <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">SPK: #${item?.referenceNo}</p>
-            <p style="margin: 0;">Cabang: <strong>${item?.branchName || "Cabang Praya"}</strong></p>
+            <p style="font-weight: bold; margin: 0 0 2px 0;">${escapeHtml(item?.itemName || "Material")}</p>
+            <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">SPK: #${escapeHtml(item?.referenceNo)}</p>
+            <p style="margin: 0;">Cabang: <strong>${escapeHtml(item?.branchName || "Cabang Praya")}</strong></p>
             <p style="color: #059669; font-weight: bold; margin: 2px 0 0 0;">📍 Titik Pemasangan Terverifikasi</p>
           </div>
         `)
@@ -799,9 +799,9 @@ function LightweightGisMapDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg w-[94vw] p-0 overflow-hidden rounded-3xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl">
-        <DialogHeader className="p-4 pb-2 border-b border-slate-100 dark:border-slate-800 flex flex-row items-center justify-between">
-          <DialogTitle className="text-sm font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+      <DialogContent className="max-w-lg w-[94vw] p-0 overflow-hidden rounded-3xl border-border bg-white dark:bg-slate-900 shadow-2xl">
+        <DialogHeader className="p-4 pb-2 border-b border-border flex flex-row items-center justify-between">
+          <DialogTitle className="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
             <MapIcon className="w-4 h-4 text-emerald-600" />
             Peta Titik Pasang GIS #{item?.referenceNo}
           </DialogTitle>
@@ -814,7 +814,7 @@ function LightweightGisMapDialog({
         </DialogHeader>
 
         <div className="p-4 space-y-3">
-          <div className="h-[280px] w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 relative bg-slate-100 dark:bg-slate-900">
+          <div className="h-[280px] w-full rounded-2xl overflow-hidden relative bg-slate-100 dark:bg-slate-900">
             <div ref={mapRef} style={{ height: "100%", width: "100%", zIndex: 1 }} />
           </div>
 

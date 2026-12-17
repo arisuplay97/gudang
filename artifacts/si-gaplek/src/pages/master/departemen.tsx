@@ -13,6 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Pencil, Trash2, Building2, Search, FolderOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { Building2 as FormHeaderIcon, AlertTriangle as FormAlertIcon } from "lucide-react";
 
 interface Department { id: number; name: string; code: string; description: string | null; }
 
@@ -77,7 +79,7 @@ export default function DepartemenPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead className="w-12 text-center">#</TableHead>
                   <TableHead>Kode</TableHead>
                   <TableHead>Nama Departemen</TableHead>
@@ -118,28 +120,29 @@ export default function DepartemenPage() {
       </motion.div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-md"><DialogHeader><DialogTitle>{editing ? "Edit Departemen" : "Tambah Departemen"}</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5"><Label>Nama Departemen *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Sekretariat" /></div>
-              <div className="space-y-1.5"><Label>Kode *</Label><Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="SEKR" /></div>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormHeaderIcon} title={editing ? "Edit Departemen" : "Tambah Departemen"} />
+          <FormDialogBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>Nama Departemen <span className="text-rose-500">*</span></Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Sekretariat" /></div>
+              <div className="space-y-1.5"><Label>Kode <span className="text-rose-500">*</span></Label><Input value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value }))} placeholder="SEKR" /></div>
             </div>
             <div className="space-y-1.5"><Label>Deskripsi</Label><Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Keterangan departemen" /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button onClick={() => save.mutate()} disabled={!form.name || !form.code || save.isPending}>{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={deleteId !== null} onOpenChange={o => !o && setDeleteId(null)}>
-        <DialogContent><DialogHeader><DialogTitle>Hapus Departemen</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Apakah Anda yakin ingin menghapus departemen ini? Tindakan ini tidak dapat dibatalkan.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Departemen" description={<>Apakah Anda yakin ingin menghapus departemen ini? Tindakan ini tidak dapat dibatalkan.</>} />
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button variant="destructive" onClick={() => deleteId && del.mutate(deleteId)} disabled={del.isPending}>{del.isPending ? "Menghapus..." : "Hapus"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
     </div>

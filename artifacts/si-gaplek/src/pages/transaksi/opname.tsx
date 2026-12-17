@@ -16,6 +16,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Eye, ScanBarcode, Trash2, FolderOpen, ClipboardCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { ClipboardCheck as FormHeaderIcon } from "lucide-react";
 
 interface Opname { id: number; referenceNumber: string; warehouseId: number; status: string; createdAt: string; warehouseName?: string; }
 interface Item { id: number; code: string; name: string; currentStock: number; barcode?: string | null; }
@@ -122,7 +124,7 @@ export default function OpnamePage() {
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
         <Card><CardContent className="p-0">
           <Table>
-            <TableHeader><TableRow className="bg-muted/30"><TableHead>No. Referensi</TableHead><TableHead>Tanggal</TableHead><TableHead>Gudang</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow className="bg-muted/60"><TableHead>No. Referensi</TableHead><TableHead>Tanggal</TableHead><TableHead>Gudang</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
             <TableBody>
               {isLoading ? Array(3).fill(0).map((_, i) => <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-8 w-full" /></TableCell></TableRow>) :
                 !opnames?.length ? <TableRow><TableCell colSpan={5} className="text-center py-16 text-muted-foreground"><FolderOpen className="w-10 h-10 mx-auto mb-3 opacity-20" /><p className="font-medium">Belum ada stock opname</p></TableCell></TableRow> :
@@ -145,11 +147,12 @@ export default function OpnamePage() {
       </motion.div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Stock Opname</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5"><Label>No. Referensi *</Label><Input value={form.referenceNumber} onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))} /></div>
-              <div className="space-y-1.5"><Label>Gudang *</Label>
+        <DialogContent className={formDialogClass("lg")}>
+          <FormDialogHeader icon={FormHeaderIcon} title="Stock Opname" />
+          <FormDialogBody className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>No. Referensi <span className="text-rose-500">*</span></Label><Input value={form.referenceNumber} onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))} /></div>
+              <div className="space-y-1.5"><Label>Gudang <span className="text-rose-500">*</span></Label>
                 <Select value={form.warehouseId} onValueChange={v => setForm(f => ({ ...f, warehouseId: v }))}>
                   <SelectTrigger><SelectValue placeholder="Pilih gudang" /></SelectTrigger>
                   <SelectContent>{warehouses?.map(w => <SelectItem key={w.id} value={w.id.toString()}>{w.name}</SelectItem>)}</SelectContent>
@@ -158,7 +161,7 @@ export default function OpnamePage() {
             </div>
             <div className="space-y-1.5"><Label>Catatan</Label><Textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} /></div>
 
-            <div className="border rounded-lg p-3 space-y-3">
+            <div className="rounded-lg p-3 space-y-3 bg-muted/50">
               <div className="flex items-center justify-between">
                 <p className="font-medium text-sm flex items-center gap-2"><ScanBarcode className="w-4 h-4" /> Tambah Barang</p>
                 <Button size="sm" variant="outline" onClick={addAllItems}>Tambah Semua Barang</Button>
@@ -167,7 +170,7 @@ export default function OpnamePage() {
             </div>
 
             {details.length > 0 && (
-              <div className="border rounded-lg overflow-hidden">
+              <div className="rounded-lg overflow-hidden shadow-[var(--surface-shadow)]">
                 <Table>
                   <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead className="text-right">Stok Sistem</TableHead><TableHead className="text-right">Stok Fisik</TableHead><TableHead className="text-right">Selisih</TableHead><TableHead className="text-right">Hapus</TableHead></TableRow></TableHeader>
                   <TableBody>
@@ -189,11 +192,11 @@ export default function OpnamePage() {
                 </Table>
               </div>
             )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button onClick={() => saveMutation.mutate()} disabled={!form.referenceNumber || !form.warehouseId || details.length === 0 || saveMutation.isPending}>{saveMutation.isPending ? "Menyimpan..." : "Simpan Opname"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 

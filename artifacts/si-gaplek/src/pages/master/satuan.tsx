@@ -13,6 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Pencil, Trash2, Ruler, Search, FolderOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter } from "@/components/form-kit";
+import { AlertTriangle as FormAlertIcon, Ruler as FormHeaderIcon } from "lucide-react";
 
 interface Unit { id: number; name: string; abbreviation: string; }
 
@@ -76,7 +78,7 @@ export default function SatuanPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead className="w-12 text-center">#</TableHead>
                   <TableHead>Nama Satuan</TableHead>
                   <TableHead>Singkatan</TableHead>
@@ -115,25 +117,26 @@ export default function SatuanPage() {
       </motion.div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent><DialogHeader><DialogTitle>{editing ? "Edit Satuan" : "Tambah Satuan"}</DialogTitle></DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
-            <div className="space-y-1.5"><Label>Nama Satuan *</Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Contoh: Buah" /></div>
-            <div className="space-y-1.5"><Label>Singkatan *</Label><Input value={form.abbreviation} onChange={e => setForm(f => ({ ...f, abbreviation: e.target.value }))} placeholder="bh" /></div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormHeaderIcon} title={editing ? "Edit Satuan" : "Tambah Satuan"} />
+          <FormDialogBody className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label>Nama Satuan <span className="text-rose-500">*</span></Label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Contoh: Buah" /></div>
+            <div className="space-y-1.5"><Label>Singkatan <span className="text-rose-500">*</span></Label><Input value={form.abbreviation} onChange={e => setForm(f => ({ ...f, abbreviation: e.target.value }))} placeholder="bh" /></div>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button onClick={() => save.mutate()} disabled={!form.name || !form.abbreviation || save.isPending}>{save.isPending ? "Menyimpan..." : "Simpan"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={deleteId !== null} onOpenChange={o => !o && setDeleteId(null)}>
-        <DialogContent><DialogHeader><DialogTitle>Hapus Satuan</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">Apakah Anda yakin ingin menghapus satuan ini? Tindakan ini tidak dapat dibatalkan.</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteId(null)}>Batal</Button>
+        <DialogContent className={formDialogClass("sm")}>
+          <FormDialogHeader icon={FormAlertIcon} tone="danger" title="Hapus Satuan" description={<>Apakah Anda yakin ingin menghapus satuan ini? Tindakan ini tidak dapat dibatalkan.</>} />
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteId(null)}>Batal</Button>
             <Button variant="destructive" onClick={() => deleteId && del.mutate(deleteId)} disabled={del.isPending}>{del.isPending ? "Menghapus..." : "Hapus"}</Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
     </div>

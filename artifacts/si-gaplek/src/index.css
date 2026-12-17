@@ -66,86 +66,86 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* LIGHT MODE - SIMONA Professional Government Theme */
+/* Bayangan berlapis yang lembut: elevasi dibangun dari shadow, bukan garis border tipis. */
+@theme {
+  --shadow-2xs: 0 1px 1px rgb(16 24 40 / 0.04);
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 6px -2px rgb(16 24 40 / 0.06);
+  --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 16px -6px rgb(16 24 40 / 0.1);
+  --shadow-lg: 0 2px 4px rgb(16 24 40 / 0.04), 0 14px 32px -12px rgb(16 24 40 / 0.16);
+  --shadow-xl: 0 4px 8px rgb(16 24 40 / 0.04), 0 24px 48px -16px rgb(16 24 40 / 0.2);
+  --shadow-2xl: 0 8px 16px rgb(16 24 40 / 0.05), 0 36px 72px -20px rgb(16 24 40 / 0.26);
+}
+
+/* LIGHT MODE */
 :root {
-  --button-outline: rgba(0, 0, 0, .10);
-  --badge-outline: rgba(0, 0, 0, .05);
-  --opaque-button-border-intensity: -8;
-  --elevate-1: rgba(0, 0, 0, .03);
-  --elevate-2: rgba(0, 0, 0, .08);
+  --button-outline: rgba(16, 24, 40, .12);
+  --badge-outline: rgba(16, 24, 40, .10);
+  --elevate-1: rgba(16, 24, 40, .04);
+  --elevate-2: rgba(16, 24, 40, .08);
 
-  --background: 210 40% 98%;
-  /* Light gray-blue background */
-  --foreground: 222 47% 11%;
-  /* Deep Navy Text */
+  /* Kanvas abu kebiruan netral, permukaan putih di atasnya */
+  --background: 220 24% 96.5%;
+  --foreground: 224 40% 10%;
 
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
-  --ring: 222 47% 11%;
+  --border: 220 18% 91.5%;
+  --input: 220 16% 86%;
+  --ring: 221 83% 53%;
 
   --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --card-border: 214 32% 91%;
+  --card-foreground: 224 40% 10%;
+  --card-border: 220 18% 91.5%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --popover-border: 214 32% 91%;
+  --popover-foreground: 224 40% 10%;
+  --popover-border: 220 18% 91.5%;
 
   --primary: 221 83% 53%;
-  /* Modern Sapphire Royal Blue */
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 214 32% 91%;
-  /* Light Gray-Blue */
-  --secondary-foreground: 222 47% 11%;
+  --secondary: 220 20% 94%;
+  --secondary-foreground: 224 40% 10%;
 
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 47%;
+  --muted: 220 22% 95.5%;
+  --muted-foreground: 220 11% 40%;
 
-  --accent: 210 40% 96%;
-  --accent-foreground: 222 47% 11%;
+  --accent: 220 22% 94.5%;
+  --accent-foreground: 224 40% 10%;
 
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 210 40% 98%;
+  --destructive: 0 74% 50%;
+  --destructive-foreground: 0 0% 100%;
 
-  --success: 142 71% 28%;
+  --success: 152 62% 30%;
   --success-foreground: 0 0% 100%;
-  --warning: 38 92% 50%;
+  --warning: 36 92% 48%;
   --warning-foreground: 0 0% 0%;
 
-  --chart-1: 222 47% 11%;
-  --chart-2: 142 71% 28%;
-  /* Forest Green */
-  --chart-3: 38 92% 50%;
-  /* Alert Orange */
-  --chart-4: 214 32% 91%;
-  --chart-5: 215 16% 47%;
+  --chart-1: 221 83% 53%;
+  --chart-2: 152 62% 36%;
+  --chart-3: 36 92% 50%;
+  --chart-4: 262 70% 58%;
+  --chart-5: 220 11% 46%;
 
   --sidebar: 0 0% 100%;
-  /* Pure White Sidebar (#FFFFFF) */
-  --sidebar-foreground: 222 47% 11%;
-  --sidebar-border: 214 32% 91%;
-  --sidebar-primary: 222 47% 11%;
-  --sidebar-primary-foreground: 210 40% 98%;
-  --sidebar-accent: 210 40% 96%;
-  --sidebar-accent-foreground: 222 47% 11%;
-  --sidebar-ring: 214 32% 91%;
+  --sidebar-foreground: 224 40% 10%;
+  --sidebar-border: 220 18% 91.5%;
+  --sidebar-primary: 221 83% 53%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 220 22% 95.5%;
+  --sidebar-accent-foreground: 224 40% 10%;
+  --sidebar-ring: 221 83% 53%;
 
-  --app-font-sans: 'Inter', sans-serif;
+  --app-font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --app-font-serif: Georgia, serif;
-  --app-font-mono: Menlo, monospace;
+  --app-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius: 0.375rem;
-  /* Slightly sharper corners for institutional feel */
+  --radius: 0.75rem;
 
-  --shadow-2xs: 0px 2px 0px 0px hsl(222 47% 11% / 0.05);
-  --shadow-xs: 0px 2px 0px 0px hsl(222 47% 11% / 0.05);
-  --shadow-sm: 0px 2px 0px 0px hsl(222 47% 11% / 0.05), 0px 1px 2px -1px hsl(222 47% 11% / 0.05);
-  --shadow: 0px 2px 0px 0px hsl(222 47% 11% / 0.05), 0px 1px 2px -1px hsl(222 47% 11% / 0.05);
-  --shadow-md: 0px 2px 0px 0px hsl(222 47% 11% / 0.05), 0px 2px 4px -1px hsl(222 47% 11% / 0.05);
-  --shadow-lg: 0px 2px 0px 0px hsl(222 47% 11% / 0.05), 0px 4px 6px -1px hsl(222 47% 11% / 0.05);
-  --shadow-xl: 0px 2px 0px 0px hsl(222 47% 11% / 0.05), 0px 8px 10px -1px hsl(222 47% 11% / 0.05);
-  --shadow-2xl: 0px 2px 0px 0px hsl(222 47% 11% / 0.05);
+  /* Permukaan terangkat: garis tepi 1px berbasis shadow + bayangan lembut */
+  --surface-shadow: 0 0 0 1px rgb(16 24 40 / 0.05), 0 1px 2px rgb(16 24 40 / 0.04), 0 6px 18px -8px rgb(16 24 40 / 0.08);
+  --surface-shadow-hover: 0 0 0 1px rgb(16 24 40 / 0.07), 0 2px 4px rgb(16 24 40 / 0.04), 0 14px 30px -12px rgb(16 24 40 / 0.16);
+  --field-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
+  --focus-ring: 0 0 0 4px hsl(var(--ring) / 0.16);
 
   --sidebar-primary-border: hsl(var(--sidebar-primary));
   --sidebar-accent-border: hsl(var(--sidebar-accent));
@@ -157,64 +157,65 @@
 }
 
 .dark {
-  --button-outline: rgba(255, 255, 255, .10);
-  --badge-outline: rgba(255, 255, 255, .05);
-  --opaque-button-border-intensity: 9;
-  --elevate-1: rgba(255, 255, 255, .04);
+  --button-outline: rgba(255, 255, 255, .12);
+  --badge-outline: rgba(255, 255, 255, .12);
+  --elevate-1: rgba(255, 255, 255, .05);
   --elevate-2: rgba(255, 255, 255, .09);
 
-  /* Deep subtle slate canvas for page background */
-  --background: 222 28% 9%;
-  --foreground: 210 40% 98%;
+  --background: 224 24% 7%;
+  --foreground: 220 30% 96%;
 
-  --border: 220 18% 16%;
-  --input: 220 18% 16%;
-  --ring: 217 91% 60%;
+  --border: 222 16% 17%;
+  --input: 222 16% 22%;
+  --ring: 217 91% 62%;
 
-  /* Dominant clean obsidian black in cards & containers */
-  --card: 224 42% 4%;
-  --card-foreground: 210 40% 98%;
-  --card-border: 220 18% 16%;
+  --card: 224 22% 10.5%;
+  --card-foreground: 220 30% 96%;
+  --card-border: 222 16% 17%;
 
-  --popover: 224 42% 4%;
-  --popover-foreground: 210 40% 98%;
-  --popover-border: 220 18% 16%;
+  --popover: 224 22% 11.5%;
+  --popover-foreground: 220 30% 96%;
+  --popover-border: 222 16% 19%;
 
-  /* Premium royal sapphire blue accent */
   --primary: 217 91% 60%;
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 222 22% 12%;
-  --secondary-foreground: 210 40% 98%;
+  --secondary: 223 18% 16%;
+  --secondary-foreground: 220 30% 96%;
 
-  --muted: 222 22% 12%;
-  --muted-foreground: 215 16% 62%;
+  --muted: 223 18% 14.5%;
+  --muted-foreground: 220 12% 66%;
 
-  --accent: 222 22% 14%;
-  --accent-foreground: 210 40% 98%;
+  --accent: 223 18% 17%;
+  --accent-foreground: 220 30% 96%;
 
-  --destructive: 0 62.8% 45%;
-  --destructive-foreground: 210 40% 98%;
+  --destructive: 0 68% 52%;
+  --destructive-foreground: 0 0% 100%;
 
-  --success: 142 71% 45%;
+  --success: 152 60% 45%;
   --success-foreground: 0 0% 100%;
-  --warning: 38 92% 50%;
+  --warning: 38 92% 52%;
   --warning-foreground: 0 0% 0%;
 
-  --chart-1: 217 91% 60%;
-  --chart-2: 142 71% 45%;
-  --chart-3: 38 92% 50%;
-  --chart-4: 220 18% 16%;
-  --chart-5: 215 16% 62%;
+  --chart-1: 217 91% 62%;
+  --chart-2: 152 60% 48%;
+  --chart-3: 38 92% 55%;
+  --chart-4: 262 80% 70%;
+  --chart-5: 220 12% 66%;
 
-  --sidebar: 224 42% 4%;
-  --sidebar-foreground: 210 40% 98%;
-  --sidebar-border: 220 18% 16%;
+  --sidebar: 224 22% 10.5%;
+  --sidebar-foreground: 220 30% 96%;
+  --sidebar-border: 222 16% 17%;
   --sidebar-primary: 217 91% 60%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 222 22% 12%;
-  --sidebar-accent-foreground: 210 40% 98%;
-  --sidebar-ring: 217 91% 60%;
+  --sidebar-accent: 223 18% 15%;
+  --sidebar-accent-foreground: 220 30% 96%;
+  --sidebar-ring: 217 91% 62%;
+
+  --surface-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 24px -12px rgb(0 0 0 / 0.6);
+  --surface-shadow-hover: 0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 4px rgb(0 0 0 / 0.4), 0 18px 36px -14px rgb(0 0 0 / 0.7);
+  --field-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --focus-ring: 0 0 0 4px hsl(var(--ring) / 0.24);
 }
 
 @layer base {
@@ -224,15 +225,67 @@
 
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
     @apply font-sans antialiased bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01", "calt";
+    text-rendering: optimizeLegibility;
   }
 
-  /* Focus-visible accessibility ring */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  /* Ikon Lucide: garis sedikit lebih ringan agar tampak rapi di semua ukuran */
+  svg.lucide {
+    stroke-width: 1.75;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* ─── Permukaan & interaksi bersama ───────────────────── */
+@utility surface {
+  background-color: hsl(var(--card));
+  box-shadow: var(--surface-shadow);
+}
+
+@utility surface-hover {
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+
+  &:hover {
+    box-shadow: var(--surface-shadow-hover);
+  }
+}
+
+/* Dipakai Button/Badge: lapisan halus saat hover & ditekan tanpa mengubah warna dasar */
+@utility hover-elevate {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, transform 0.1s ease;
+
+  &:hover:not(:disabled) {
+    background-image: linear-gradient(var(--elevate-1), var(--elevate-1));
+  }
+}
+
+@utility active-elevate-2 {
+  &:active:not(:disabled) {
+    background-image: linear-gradient(var(--elevate-2), var(--elevate-2));
   }
 }
 
@@ -362,4 +415,269 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.35);
+}
+/* ─── Halaman login: latar terang dengan aurora biru bergerak ─────── */
+.login-stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 24px 16px 56px;
+  background: linear-gradient(180deg, #ffffff 0%, #ffffff 72%, #f4f7fb 100%);
+  color: #0b1220;
+}
+
+.login-fluid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  /* Blur melunakkan tepi tinta seperti referensi; scale menutup tepi kanvas yang ikut kabur. */
+  filter: blur(14px);
+  transform: scale(1.06);
+  animation: login-fluid-in 0.9s ease-out both;
+}
+
+@keyframes login-fluid-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.login-aurora {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  filter: blur(64px) saturate(1.15);
+  pointer-events: none;
+}
+
+.login-blob {
+  position: absolute;
+  display: block;
+  will-change: transform, border-radius;
+}
+
+.login-blob-a {
+  left: 50%;
+  top: 50%;
+  width: min(62vw, 720px);
+  height: min(46vw, 520px);
+  margin: max(-23vw, -260px) 0 0 max(-18vw, -210px);
+  background: radial-gradient(closest-side, #2f7bff 0%, #5a9bff 42%, rgba(120, 170, 255, 0) 100%);
+  border-radius: 62% 38% 55% 45% / 48% 60% 40% 52%;
+  opacity: 0.9;
+  animation: login-drift-a 22s ease-in-out infinite alternate;
+}
+
+.login-blob-b {
+  left: 50%;
+  top: 50%;
+  width: min(58vw, 660px);
+  height: min(50vw, 560px);
+  margin: max(-14vw, -160px) 0 0 max(-44vw, -500px);
+  background: radial-gradient(closest-side, #a8ccff 0%, #cfe2ff 50%, rgba(207, 226, 255, 0) 100%);
+  border-radius: 45% 55% 40% 60% / 58% 42% 58% 42%;
+  opacity: 0.95;
+  animation: login-drift-b 28s ease-in-out infinite alternate;
+}
+
+.login-blob-c {
+  left: 50%;
+  top: 50%;
+  width: min(44vw, 500px);
+  height: min(40vw, 440px);
+  margin: max(-34vw, -390px) 0 0 4vw;
+  background: radial-gradient(closest-side, #8fbcff 0%, #c4dcff 55%, rgba(196, 220, 255, 0) 100%);
+  border-radius: 55% 45% 62% 38% / 42% 55% 45% 58%;
+  opacity: 0.85;
+  animation: login-drift-c 25s ease-in-out infinite alternate;
+}
+
+@keyframes login-drift-a {
+  0% { transform: translate3d(8%, -6%, 0) rotate(-18deg) scale(1); border-radius: 62% 38% 55% 45% / 48% 60% 40% 52%; }
+  50% { transform: translate3d(-10%, 10%, 0) rotate(24deg) scale(1.12); border-radius: 40% 60% 45% 55% / 60% 40% 58% 42%; }
+  100% { transform: translate3d(14%, 4%, 0) rotate(60deg) scale(0.94); border-radius: 55% 45% 62% 38% / 42% 58% 44% 56%; }
+}
+
+@keyframes login-drift-b {
+  0% { transform: translate3d(-4%, 8%, 0) rotate(12deg) scale(1.05); }
+  50% { transform: translate3d(16%, -8%, 0) rotate(-20deg) scale(0.92); border-radius: 60% 40% 52% 48% / 44% 58% 42% 56%; }
+  100% { transform: translate3d(2%, 14%, 0) rotate(-48deg) scale(1.1); }
+}
+
+@keyframes login-drift-c {
+  0% { transform: translate3d(6%, 0, 0) rotate(0deg) scale(0.96); }
+  50% { transform: translate3d(-18%, 14%, 0) rotate(38deg) scale(1.14); border-radius: 42% 58% 48% 52% / 56% 44% 60% 40%; }
+  100% { transform: translate3d(8%, 22%, 0) rotate(80deg) scale(1); }
+}
+
+.login-card {
+  width: 100%;
+  max-width: 392px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 32px 30px 28px;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.05),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 18px 44px -18px rgba(23, 60, 140, 0.28);
+  backdrop-filter: blur(18px);
+  animation: page-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.login-label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.login-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border-radius: 10px;
+  border: 0;
+  background: #ffffff;
+  padding: 0 14px;
+  font-size: 14.5px;
+  color: #0b1220;
+  box-shadow: inset 0 0 0 1px #d5dbe5, 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: box-shadow 0.18s ease;
+}
+
+.login-input::placeholder {
+  color: #9aa4b5;
+}
+
+.login-input:hover {
+  box-shadow: inset 0 0 0 1px #b9c2d0, 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.login-input:focus,
+.login-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px #2f6bff, 0 0 0 4px rgba(47, 107, 255, 0.16);
+}
+
+.login-input:disabled {
+  opacity: 0.6;
+}
+
+.login-eye {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  border-radius: 8px;
+  color: #64748b;
+  transform: translateY(-50%);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.login-eye:hover {
+  background: #f1f5f9;
+  color: #0b1220;
+}
+
+.login-submit {
+  display: inline-flex;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: #0a0a0b;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset, 0 8px 18px -8px rgba(10, 10, 11, 0.55);
+  transition: background-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.login-submit:hover:not(:disabled) {
+  background: #1d1f25;
+}
+
+.login-submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.login-submit:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(47, 107, 255, 0.28);
+}
+
+.login-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.login-error {
+  display: flex;
+  gap: 9px;
+  border-radius: 10px;
+  background: #fef2f2;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #b42318;
+  box-shadow: inset 0 0 0 1px #fecdca;
+}
+
+.login-footer {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  padding: 0 16px;
+  text-align: center;
+  font-size: 12px;
+  color: #7c8798;
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 28px 22px 24px;
+  }
+
+  .login-aurora {
+    filter: blur(44px) saturate(1.15);
+  }
+
+  .login-blob-a { width: 110vw; height: 90vw; margin: -45vw 0 0 -40vw; }
+  .login-blob-b { width: 100vw; height: 90vw; margin: -20vw 0 0 -80vw; }
+  .login-blob-c { width: 90vw; height: 80vw; margin: -80vw 0 0 -10vw; }
+}
+
+/* ─── Tiara Assistant: indikator sedang menulis ─────── */
+.tiara-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: hsl(var(--muted-foreground) / 0.55);
+  animation: tiara-bounce 1.1s ease-in-out infinite;
+}
+
+@keyframes tiara-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-5px); opacity: 1; }
 }

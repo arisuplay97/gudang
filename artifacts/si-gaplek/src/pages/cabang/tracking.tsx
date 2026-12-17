@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { apiFetch } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, escapeHtml } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileTrackingView } from "@/components/mobile/mobile-tracking-view";
@@ -101,10 +101,10 @@ function TrackingMapLeaflet({ gisLocations = [] }: { gisLocations?: any[] }) {
           .addTo(map)
           .bindPopup(`
             <div style="font-size: 12px; line-height: 1.4;">
-              <p style="font-weight: bold; margin: 0 0 2px 0;">${loc.itemName}</p>
-              <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">${loc.itemCode} · Ref: ${loc.referenceNo}</p>
-              <p style="margin: 0;">Cabang: <strong>${loc.branchName}</strong></p>
-              <p style="margin: 0;">Kuantitas: <strong>${loc.allocationQuantity} unit</strong></p>
+              <p style="font-weight: bold; margin: 0 0 2px 0;">${escapeHtml(loc.itemName)}</p>
+              <p style="font-family: monospace; color: #666; margin: 0 0 2px 0;">${escapeHtml(loc.itemCode)} · Ref: ${escapeHtml(loc.referenceNo)}</p>
+              <p style="margin: 0;">Cabang: <strong>${escapeHtml(loc.branchName)}</strong></p>
+              <p style="margin: 0;">Kuantitas: <strong>${escapeHtml(loc.allocationQuantity)} unit</strong></p>
               <p style="color: #059669; font-family: monospace; font-size: 10px; margin: 2px 0 0 0;">GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)}</p>
             </div>
           `);
@@ -482,7 +482,7 @@ export default function CabangTrackingPage() {
     switch (status) {
       case "MENUNGGU_DITERIMA":
         return (
-          <Badge variant="outline" className="border-border text-muted-foreground bg-muted/40 font-medium text-[11px]">
+          <Badge variant="outline" className="border-border text-muted-foreground bg-muted/60 font-medium text-[11px]">
             Menunggu Diterima
           </Badge>
         );
@@ -633,7 +633,7 @@ export default function CabangTrackingPage() {
         </div>
 
         {/* 4 View Modes Switcher */}
-        <div className="bg-muted/60 p-1 rounded-lg border border-border flex items-center self-start md:self-auto">
+        <div className="bg-muted/60 p-1 rounded-lg flex items-center self-start md:self-auto">
           <Button
             variant={viewMode === "list" ? "secondary" : "ghost"}
             size="sm"
@@ -689,9 +689,9 @@ export default function CabangTrackingPage() {
                   setStatusFilter(statusFilter === card.filterVal ? "all" : card.filterVal);
                 }
               }}
-              className={`cursor-pointer transition-all border border-border/80 bg-card hover:border-foreground/30 shadow-xs ${
-                isActive ? "border-foreground/50 bg-muted/30" : ""
-              }`}
+              className={`cursor-pointer transition-all bg-card hover:shadow-md shadow-xs ${
+ isActive ?"bg-primary/[0.04] shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]":""
+ }`}
             >
               <CardContent className="p-3.5 flex items-center justify-between">
                 <div>
@@ -708,7 +708,7 @@ export default function CabangTrackingPage() {
       </div>
 
       {/* ─── Filter Bar: Search, Status, Bulan, Tahun, Cabang ─── */}
-      <div className="bg-card p-3 rounded-xl border border-border/80 shadow-xs space-y-2">
+      <div className="bg-card p-3 rounded-xl space-y-2 shadow-[var(--surface-shadow)]">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 items-center">
           {/* 1. Pencarian */}
           <div className="relative">
@@ -819,7 +819,7 @@ export default function CabangTrackingPage() {
               .fill(0)
               .map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-xl" />)
           ) : filteredList.length === 0 ? (
-            <Card className="border-dashed p-10 text-center bg-muted/20">
+            <Card className="border-dashed p-10 text-center bg-muted/60">
               <Package className="w-10 h-10 mx-auto text-muted-foreground/30 mb-2" />
               <p className="font-medium text-sm text-foreground">Tidak Ada Material Sesuai Filter</p>
               <p className="text-xs text-muted-foreground mt-1">Coba sesuaikan kata kunci pencarian atau reset filter.</p>
@@ -837,7 +837,7 @@ export default function CabangTrackingPage() {
                 return (
                   <Card
                     key={track.id}
-                    className="p-4 border border-border/80 bg-card hover:border-foreground/30 transition-colors shadow-xs group cursor-pointer"
+                    className="p-4 bg-card hover:shadow-md transition-colors group cursor-pointer shadow-[var(--surface-shadow)]"
                     onClick={() => setSelectedTrackingUuid(track.uuid)}
                   >
                     <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-4">
@@ -847,7 +847,7 @@ export default function CabangTrackingPage() {
                           <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition-colors">
                             {track.itemName}
                           </h3>
-                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-muted/60 text-muted-foreground border border-border/50">
+                          <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-muted/60 text-muted-foreground">
                             {track.itemCode}
                           </span>
                           <span className="text-xs text-muted-foreground font-mono">Ref: {track.referenceNo}</span>
@@ -933,8 +933,8 @@ export default function CabangTrackingPage() {
       {/* ─── 2. TABLE VIEW (DENSE DATA TABLE) ───────────────────── */}
       {/* ────────────────────────────────────────────────────────── */}
       {viewMode === "table" && (
-        <Card className="border border-border/80 shadow-xs overflow-hidden">
-          <div className="p-3 bg-muted/20 border-b flex justify-between items-center text-xs">
+        <Card className="overflow-hidden">
+          <div className="p-3 bg-muted/60 border-b flex justify-between items-center text-xs">
             <span className="font-medium text-muted-foreground">
               Total {filteredList.length} Material Tracking
             </span>
@@ -946,7 +946,7 @@ export default function CabangTrackingPage() {
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-muted/60">
                   <TableHead className="font-semibold text-xs">Material</TableHead>
                   <TableHead className="text-xs">Kode</TableHead>
                   <TableHead className="text-xs">Ref Transaksi</TableHead>
@@ -1021,7 +1021,7 @@ export default function CabangTrackingPage() {
 
           {/* Table Pagination Controls */}
           {filteredList.length > 0 && (
-            <div className="p-3 bg-muted/10 border-t">
+            <div className="p-3 bg-muted/60 border-t">
               <PaginationControl
                 currentPage={safeCurrentPage}
                 totalPages={totalPages}
@@ -1070,7 +1070,7 @@ export default function CabangTrackingPage() {
             const itemsInCol = filteredList.filter(col.filterFn);
 
             return (
-              <div key={col.id} className="bg-muted/30 rounded-xl p-3 border border-border/80 flex flex-col min-h-[420px]">
+              <div key={col.id} className="bg-muted/60 rounded-xl p-3 flex flex-col min-h-[420px]">
                 {/* Column Header */}
                 <div className="flex items-center justify-between pb-2 border-b mb-2.5">
                   <div>
@@ -1092,7 +1092,7 @@ export default function CabangTrackingPage() {
                     itemsInCol.map((track) => (
                       <Card
                         key={track.id}
-                        className="p-3 border border-border/80 shadow-xs cursor-pointer hover:border-foreground/30 transition-all bg-card"
+                        className="p-3 cursor-pointer hover:shadow-md transition-all bg-card shadow-[var(--surface-shadow)]"
                         onClick={() => setSelectedTrackingUuid(track.uuid)}
                       >
                         <div className="space-y-1.5">
@@ -1130,8 +1130,8 @@ export default function CabangTrackingPage() {
       {/* ─── 4. MAP VIEW (VERIFIED GIS ONLY) ────────────────────── */}
       {/* ────────────────────────────────────────────────────────── */}
       {viewMode === "map" && (
-        <Card className="border border-border/80 shadow-xs overflow-hidden p-0">
-          <div className="p-3 bg-muted/20 border-b flex justify-between items-center text-xs">
+        <Card className="overflow-hidden p-0">
+          <div className="p-3 bg-muted/60 border-b flex justify-between items-center text-xs">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-600" />
               <span className="font-semibold text-foreground">
@@ -1162,7 +1162,7 @@ export default function CabangTrackingPage() {
       {/* ─── 5. DETAIL MATERIAL JOURNEY MODAL ───────────────────── */}
       {/* ────────────────────────────────────────────────────────── */}
       <Dialog open={selectedTrackingUuid !== null} onOpenChange={(o) => !o && setSelectedTrackingUuid(null)}>
-        <DialogContent className="max-w-2xl max-h-[88vh] overflow-hidden p-0 border border-border/90 shadow-xl bg-card">
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-hidden p-0 shadow-xl bg-card">
           <AnimatePresence mode="wait">
             {selectedTrackingUuid && (
               <motion.div
@@ -1173,7 +1173,7 @@ export default function CabangTrackingPage() {
                 className="flex flex-col h-full max-h-[88vh]"
               >
                 {/* Modal Header */}
-                <DialogHeader className="p-5 pb-3 border-b bg-muted/20">
+                <DialogHeader className="p-5 pb-3 border-b bg-muted/60">
                   <div className="space-y-0.5">
                     <DialogTitle className="text-base font-semibold text-foreground">
                       Progress Material (Pelacakan)
@@ -1223,7 +1223,7 @@ export default function CabangTrackingPage() {
                     return (
                       <>
                         {/* Material Overview Card */}
-                        <div className="p-4 rounded-xl bg-muted/30 border border-border/80 space-y-2">
+                        <div className="p-4 rounded-xl bg-muted/60 space-y-2">
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <h3 className="font-semibold text-base text-foreground">
@@ -1374,7 +1374,7 @@ export default function CabangTrackingPage() {
                                       </div>
 
                                       {/* Step Details */}
-                                      <div className="p-3.5 rounded-xl border bg-card/60 space-y-1.5">
+                                      <div className="p-3.5 rounded-xl bg-card/60 space-y-1.5 shadow-[var(--surface-shadow)]">
                                         <div className="flex items-center justify-between">
                                           <p className={`text-sm font-medium ${isCurrent ? "text-foreground font-semibold" : isDone ? "text-foreground" : "text-muted-foreground"}`}>
                                             {step.label}
@@ -1390,7 +1390,7 @@ export default function CabangTrackingPage() {
 
                                         {/* ── 1. Detail Keluar Gudang (Waktu keluar & asal gudang) ── */}
                                         {step.key === "BARANG_KELUAR" && (
-                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 text-xs space-y-1">
+                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 text-xs space-y-1">
                                             <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-200 font-medium">
                                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                               <span>
@@ -1415,7 +1415,7 @@ export default function CabangTrackingPage() {
 
                                         {/* ── 2. Detail Diterima Cabang (Petugas penerima cabang) ── */}
                                         {step.key === "DITERIMA_CABANG" && (modalTracking?.receivedAt || isDone || modalTracking?.status === "DITERIMA_CABANG") && (
-                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 text-xs space-y-1">
+                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 text-xs space-y-1">
                                             <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-200 font-medium">
                                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                               <span>
@@ -1432,7 +1432,7 @@ export default function CabangTrackingPage() {
 
                                         {/* Jika belum diterima */}
                                         {step.key === "DITERIMA_CABANG" && !isDone && modalTracking?.status === "MENUNGGU_DITERIMA" && (
-                                          <div className="mt-2 p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                          <div className="mt-2 p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
                                             <span>Menunggu verifikasi fisik &amp; konfirmasi penerimaan oleh petugas {modalBranch?.name ?? "Cabang"}</span>
                                           </div>
@@ -1440,7 +1440,7 @@ export default function CabangTrackingPage() {
 
                                         {/* ── 3. Detail Alokasi Titik Fisik ── */}
                                         {step.key === "MENUNGGU_PEMASANGAN" && modalAllocations.length > 0 && (
-                                          <div className="mt-2 p-2 rounded-lg bg-muted/40 border border-border/50 text-xs flex items-center justify-between text-muted-foreground">
+                                          <div className="mt-2 p-2 rounded-lg bg-muted/60 text-xs flex items-center justify-between text-muted-foreground">
                                             <span>Kuantitas dialokasikan ke <strong>{modalAllocations.length} titik fisik</strong></span>
                                             <span className="font-mono text-[11px] font-medium text-foreground">
                                               {modalSummary?.installedQuantity || 0} / {modalSummary?.totalQuantity || 0} unit
@@ -1450,7 +1450,7 @@ export default function CabangTrackingPage() {
 
                                         {/* ── 4. Detail Pemasangan Selesai (Dipasang oleh siapa) ── */}
                                         {step.key === "MENUNGGU_VERIFIKASI" && (installerName || installDate || isDone || modalTracking?.status === "MENUNGGU_VERIFIKASI" || modalTracking?.status === "TERVERIFIKASI") && (
-                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 text-xs space-y-1">
+                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 text-xs space-y-1">
                                             <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-200 font-medium">
                                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                               <span>
@@ -1471,7 +1471,7 @@ export default function CabangTrackingPage() {
                                         )}
 
                                         {step.key === "MENUNGGU_VERIFIKASI" && !installerName && !installDate && !isDone && modalTracking?.status !== "MENUNGGU_VERIFIKASI" && modalTracking?.status !== "TERVERIFIKASI" && (
-                                          <div className="mt-2 p-2 rounded-lg bg-muted/40 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-1.5">
+                                          <div className="mt-2 p-2 rounded-lg bg-muted/60 text-[11px] text-muted-foreground flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                                             <span>Menunggu penyelesaian pemasangan dan upload bukti foto watermark oleh teknisi</span>
                                           </div>
@@ -1479,7 +1479,7 @@ export default function CabangTrackingPage() {
 
                                         {/* ── 5. Detail Terverifikasi (Siapa verifikatornya) ── */}
                                         {step.key === "TERVERIFIKASI" && (modalTracking?.status === "TERVERIFIKASI" || verifierName || verifyDate) && (
-                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/50 text-xs space-y-1">
+                                          <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 text-xs space-y-1">
                                             <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-200 font-medium">
                                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                               <span>
@@ -1500,14 +1500,14 @@ export default function CabangTrackingPage() {
                                         )}
 
                                         {step.key === "TERVERIFIKASI" && modalTracking?.status === "MENUNGGU_VERIFIKASI" && !verifierName && (
-                                          <div className="mt-2 p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                                          <div className="mt-2 p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
                                             <span>Bukti foto &amp; geotagging GPS telah diunggah, menunggu audit verifikasi oleh tim SPI</span>
                                           </div>
                                         )}
 
                                         {step.key === "TERVERIFIKASI" && modalTracking?.status !== "TERVERIFIKASI" && modalTracking?.status !== "MENUNGGU_VERIFIKASI" && (
-                                          <div className="mt-2 p-2 rounded-lg bg-muted/40 border border-border/50 text-[11px] text-muted-foreground flex items-center gap-1.5">
+                                          <div className="mt-2 p-2 rounded-lg bg-muted/60 text-[11px] text-muted-foreground flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
                                             <span>Tahap akhir audit kesesuaian fisik dan radius GIS setelah material terpasang</span>
                                           </div>
@@ -1538,7 +1538,7 @@ export default function CabangTrackingPage() {
                               return (
                                 <div
                                   key={alloc.id}
-                                  className="p-3.5 rounded-xl border bg-card/60 space-y-3"
+                                  className="p-3.5 rounded-xl bg-card/60 space-y-3 shadow-[var(--surface-shadow)]"
                                 >
                                   {/* Allocation Header */}
                                   <div className="flex items-center justify-between">
@@ -1571,7 +1571,7 @@ export default function CabangTrackingPage() {
                                   </div>
 
                                   {/* Coordinates Card */}
-                                  <div className="grid grid-cols-2 gap-2 text-xs font-mono p-2 rounded-lg bg-muted/20 border">
+                                  <div className="grid grid-cols-2 gap-2 text-xs font-mono p-2 rounded-lg bg-muted/60">
                                     <div>
                                       <span className="text-[10px] text-muted-foreground block">Titik Rencana:</span>
                                       {alloc.plannedLatitude
@@ -1588,7 +1588,7 @@ export default function CabangTrackingPage() {
 
                                   {/* SPI Verification Note Banner if verified */}
                                   {isVerified && (
-                                    <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs flex items-center justify-between text-emerald-800 dark:text-emerald-300">
+                                    <div className="p-2.5 rounded-lg bg-emerald-500/10 text-xs flex items-center justify-between text-emerald-800 dark:text-emerald-300">
                                       <div className="flex items-center gap-1.5">
                                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                         <span>
@@ -1621,7 +1621,7 @@ export default function CabangTrackingPage() {
                                             <span className="text-[10px] text-muted-foreground">Kondisi Awal</span>
                                           </div>
                                           <div
-                                            className="relative aspect-video rounded-lg overflow-hidden border bg-black flex items-center justify-center group cursor-pointer"
+                                            className="relative aspect-video rounded-lg overflow-hidden bg-black flex items-center justify-center group cursor-pointer"
                                             onClick={() => {
                                               if (photoBefore) {
                                                 setZoomTrackingPhoto({
@@ -1658,7 +1658,7 @@ export default function CabangTrackingPage() {
                                             <span className="text-[10px] text-emerald-600 font-medium">Hasil Akhir</span>
                                           </div>
                                           <div
-                                            className="relative aspect-video rounded-lg overflow-hidden border bg-black flex items-center justify-center group cursor-pointer"
+                                            className="relative aspect-video rounded-lg overflow-hidden bg-black flex items-center justify-center group cursor-pointer"
                                             onClick={() => {
                                               if (photoAfter) {
                                                 setZoomTrackingPhoto({
@@ -1716,7 +1716,7 @@ export default function CabangTrackingPage() {
                                   : "Sistem";
 
                                 return (
-                                  <div key={i} className="p-2.5 rounded-lg bg-muted/30 border text-xs flex justify-between items-start gap-2">
+                                  <div key={i} className="p-2.5 rounded-lg bg-muted/60 text-xs flex justify-between items-start gap-2">
                                     <div>
                                       <p className="font-medium text-foreground">{eventTitle}</p>
                                       <p className="text-[11px] text-muted-foreground mt-0.5 font-mono">
@@ -1744,12 +1744,11 @@ export default function CabangTrackingPage() {
                 </div>
 
                 {/* Modal Footer */}
-                <DialogFooter className="p-4 border-t bg-muted/20 flex flex-row items-center justify-between gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setSelectedTrackingUuid(null)}>
+                <DialogFooter className="p-4 border-t bg-muted/60 flex flex-row items-center justify-between gap-2">
+                  <Button variant="outline" onClick={() => setSelectedTrackingUuid(null)}>
                     Tutup
                   </Button>
                   <Button
-                    size="sm"
                     className="gap-1.5 shadow-xs"
                     onClick={() => {
                       setSelectedTrackingUuid(null);
@@ -1767,7 +1766,7 @@ export default function CabangTrackingPage() {
 
       {/* Lightbox / Zoom Dialog for Tracking Evidence Photos */}
       <Dialog open={zoomTrackingPhoto !== null} onOpenChange={(o) => !o && setZoomTrackingPhoto(null)}>
-        <DialogContent className="max-w-4xl p-0 overflow-hidden bg-black/95 border border-white/20">
+        <DialogContent className="max-w-4xl p-0 overflow-hidden bg-black/95">
           <DialogHeader className="p-4 border-b border-white/10 bg-black/80">
             <DialogTitle className="text-sm font-semibold text-white">
               {zoomTrackingPhoto?.title}

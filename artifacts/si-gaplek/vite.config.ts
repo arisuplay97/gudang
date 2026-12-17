@@ -56,6 +56,8 @@ export default defineConfig({
       "/api": {
         target: `http://localhost:3001`,
         changeOrigin: true,
+        // Teruskan host asli (LAN/tunnel) agar pengecekan origin API tetap lolos saat dev.
+        xfwd: true,
       },
     },
     fs: {

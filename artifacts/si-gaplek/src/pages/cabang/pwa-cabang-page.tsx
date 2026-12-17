@@ -6,11 +6,11 @@ export default function PwaCabangPage() {
   }, []);
 
   return (
-    <div className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-[#ECECEE] dark:bg-[#0B0B0D] z-[99999]">
+    <div className="fixed inset-0 w-screen h-[100dvh] overflow-hidden bg-[#F1F2F4] dark:bg-[#0A0B0E] z-[99999]">
       <iframe
         src="/app-cabang/index.html"
         className="w-full h-full border-0 block"
-        allow="camera; geolocation; microphone"
+        allow="camera; geolocation"
         title="PDAM Cabang — Monitoring Aksesoris"
       />
     </div>

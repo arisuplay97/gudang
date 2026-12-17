@@ -143,94 +143,49 @@ export function MobileBranchHome() {
     : "CB";
 
   const firstName = user?.fullName?.split(" ")[0] || "Petugas";
-  const branchName = user?.branchName || "Cabang Praya";
+  const branchName = user?.branchName || "Cabang";
 
-  // Mock field technician team for the "Recipient" avatar row
-  const technicians = [
-    { name: "Ahmad", role: "Teknisi Senior", avatar: "A" },
-    { name: "Supardi", role: "Pemasangan", avatar: "S" },
-    { name: "Hadi", role: "Pipa Distribusi", avatar: "H" },
-    { name: "Yudi", role: "Meter Air", avatar: "Y" },
-    { name: "Fauzi", role: "Lapangan", avatar: "F" },
-  ];
+  // Tim lapangan diambil dari daftar teknisi sebenarnya
+  const { data: techniciansData } = useQuery<{ id: number; fullName: string; username: string }[]>({
+    queryKey: ["technicians-list"],
+    queryFn: () => apiFetch<{ id: number; fullName: string; username: string }[]>("/api/users/technicians"),
+  });
+  const technicians = (techniciansData ?? []).map((t) => {
+    const name = t.fullName || t.username;
+    return { id: t.id, name: name.split(" ")[0], avatar: name.charAt(0).toUpperCase() };
+  });
 
   return (
     <div className="space-y-5 pb-6">
-      {/* ── 1. CLEAN LIGHT SAAS APP HEADER (No AI Slop, No Black Card, No SIMONA) ── */}
-      <div className="bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-5 pt-5 pb-5 space-y-4">
-        {/* Top Identity Row */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 flex items-center justify-center font-bold text-sm text-blue-700 dark:text-blue-400 shadow-2xs">
-              {initials}
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                  Unit Cabang
-                </span>
-                <span className="px-1.5 py-0.2 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                  {branchName}
-                </span>
-              </div>
-              <h1 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight leading-snug">
-                {firstName}
-              </h1>
-            </div>
+      {/* ── 1. Ringkasan stok cabang (identitas & notifikasi sudah ada di header aplikasi) ── */}
+      <div className="px-5 pt-4">
+        <div className="rounded-2xl bg-card p-5 shadow-[var(--surface-shadow)]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[13px] text-muted-foreground">Stok aksesoris tersedia</span>
+            <span className="truncate text-[12px] text-muted-foreground">{branchName}</span>
           </div>
 
-          {/* Clean Action Icons */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate("/cabang/stok-material")}
-              className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition-all"
-              title="Cari Material"
-            >
-              <Search className="w-4.5 h-4.5" />
-            </button>
-            <div className="[&_button]:w-10 [&_button]:h-10 [&_button]:rounded-2xl [&_button]:bg-slate-100 dark:[&_button]:bg-slate-800 [&_button]:border [&_button]:border-slate-200/80 dark:[&_button]:border-slate-700 [&_button]:text-slate-600 dark:[&_button]:text-slate-300">
-              <NotificationCenter />
-            </div>
-          </div>
-        </div>
-
-        {/* Clean Light Executive Physical Stock Card (No Heavy Black Box) */}
-        <div className="bg-slate-50/80 dark:bg-slate-800/80 text-slate-900 dark:text-white rounded-[26px] p-5 shadow-2xs border border-slate-200/90 dark:border-slate-700/80 space-y-3.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500 dark:text-slate-400 font-bold">
-              Stok Aksesoris Tersedia
-            </span>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-700/90 text-blue-700 dark:text-blue-300 font-mono text-[11px] font-bold border border-slate-200/80 dark:border-slate-600/60 shadow-2xs">
-              <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{branchName}</span>
-            </div>
-          </div>
-
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-[40px] font-semibold leading-none tracking-tight text-foreground tabular-nums">
               {formatNumber(stockStats.totalUnits)}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Unit Fisik di Cabang</span>
+            <span className="text-[13px] text-muted-foreground">unit</span>
           </div>
 
-          {/* Micro metrics bar with soft light pastel badges */}
-          <div className="pt-3 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-1.5 text-[11px]">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold border border-emerald-200/60 dark:border-emerald-800">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{stockStats.safeCount} Item Aman</span>
-            </div>
-            {stockStats.lowCount > 0 ? (
-              <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 font-bold border border-amber-200/60 dark:border-amber-800">
-                ⚠ {stockStats.lowCount} Menipis
-              </span>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-medium border border-slate-200/60 dark:border-slate-600">
-                Stok Terjaga
-              </span>
-            )}
-            <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-400 font-bold border border-sky-200/60 dark:border-sky-800">
-              {pendingShipments.length} SJ Aktif
-            </span>
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {[
+              { value: stockStats.safeCount, label: "Aman", dot: "bg-emerald-500" },
+              { value: stockStats.lowCount, label: "Menipis", dot: "bg-amber-500" },
+              { value: pendingShipments.length, label: "SJ aktif", dot: "bg-primary" },
+            ].map((m) => (
+              <div key={m.label}>
+                <p className="text-[19px] font-semibold leading-tight text-foreground tabular-nums">{m.value}</p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
+                  {m.label}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -238,8 +193,8 @@ export function MobileBranchHome() {
       {/* ── 2. FEATURE SHORTCUTS GRID (6 Core Squircle Cards + Dedicated Titik GIS Hero) ── */}
       <div className="px-5 space-y-3">
         <div className="flex items-center justify-between px-0.5">
-          <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-            LAYANAN UTAMA
+          <p className="text-[15px] font-semibold tracking-tight text-foreground">
+            Layanan utama
           </p>
           <span className="text-[11px] font-medium text-slate-400">Operasional Cabang</span>
         </div>
@@ -249,12 +204,12 @@ export function MobileBranchHome() {
           {/* 1. Cek Stok */}
           <button
             onClick={() => navigate("/cabang/stok-material")}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconCekStok className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Cek Stok
             </span>
           </button>
@@ -262,12 +217,12 @@ export function MobileBranchHome() {
           {/* 2. Terima SJ */}
           <button
             onClick={() => navigate("/cabang/receive")}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconTerimaBarang className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Terima SJ
             </span>
           </button>
@@ -275,12 +230,12 @@ export function MobileBranchHome() {
           {/* 3. Lacak Kiriman */}
           <button
             onClick={() => navigate("/cabang/tracking")}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconLacakKiriman className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Lacak Kiriman
             </span>
           </button>
@@ -288,12 +243,12 @@ export function MobileBranchHome() {
           {/* 4. Scan Barcode */}
           <button
             onClick={() => setCameraOpen(true)}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconScanBarcode className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Scan Barcode
             </span>
           </button>
@@ -301,12 +256,12 @@ export function MobileBranchHome() {
           {/* 5. Catat Pasang */}
           <button
             onClick={() => navigate("/cabang/pemasangan")}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconCatatPasang className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Catat Pasang
             </span>
           </button>
@@ -314,12 +269,12 @@ export function MobileBranchHome() {
           {/* 6. Retur Material */}
           <button
             onClick={() => navigate("/transaksi/retur")}
-            className="flex flex-col items-center justify-center p-3 rounded-[26px] bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-blue-400 active:scale-95 transition-all aspect-square text-center group"
+            className="flex flex-col items-center justify-center p-3 rounded-2xl bg-card shadow-[var(--surface-shadow)] active:scale-95 transition-all aspect-square text-center group"
           >
-            <div className="w-13 h-13 rounded-full bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
+            <div className="w-13 h-13 rounded-full bg-transparent flex items-center justify-center mb-1.5 transition-transform group-hover:scale-105">
               <IconReturMaterial className="w-10 h-10" />
             </div>
-            <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 tracking-tight leading-tight">
+            <span className="text-[11px] font-semibold text-foreground tracking-tight leading-tight">
               Retur Material
             </span>
           </button>
@@ -328,18 +283,18 @@ export function MobileBranchHome() {
         {/* 7. Dedicated Titik GIS Interactive Hero Card */}
         <button
           onClick={() => navigate("/cabang/tracking?view=map")}
-          className="w-full p-4 rounded-[24px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.03)] hover:border-emerald-400 active:scale-[0.99] transition-all flex items-center justify-between group text-left"
+          className="w-full p-4 rounded-[24px] bg-white dark:bg-slate-900 shadow-[0_4px_16px_rgba(0,0,0,0.03)] active:scale-[0.99] transition-all flex items-center justify-between group text-left"
         >
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#FFF3E8] dark:bg-slate-800 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+            <div className="w-12 h-12 rounded-2xl bg-transparent flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
               <IconPetaGis className="w-9 h-9" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                <span className="text-xs font-semibold text-slate-900 dark:text-white">
                   Peta Titik Pemasangan GIS
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-bold text-[9px]">
+                <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold text-[9px]">
                   Aktif
                 </span>
               </div>
@@ -356,12 +311,12 @@ export function MobileBranchHome() {
 
       {/* ── 3. MONTHLY USAGE PROGRESS (Clean Solid Bar) ── */}
       <div className="px-5">
-        <div className="p-4 rounded-3xl bg-card border border-border/80 shadow-xs space-y-3">
+        <div className="p-4 rounded-3xl bg-card space-y-3 shadow-[var(--surface-shadow)]">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-foreground">
               Pemakaian Aksesoris Bulan Ini
             </span>
-            <span className="font-mono font-bold text-foreground">
+            <span className="font-semibold text-foreground">
               {statsData?.installedUnitsCount ?? 0} Unit Terpasang
             </span>
           </div>
@@ -372,7 +327,7 @@ export function MobileBranchHome() {
               className="h-full bg-emerald-500 rounded-full transition-all duration-500"
               style={{
                 width: `${Math.min(
-                  Math.round(((statsData?.installedUnitsCount ?? 12) / 100) * 100),
+                  Math.round(((statsData?.installedUnitsCount ?? 0) / 100) * 100),
                   100
                 )}%`,
               }}
@@ -382,11 +337,11 @@ export function MobileBranchHome() {
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>
               {Math.min(
-                Math.round(((statsData?.installedUnitsCount ?? 12) / 100) * 100),
+                Math.round(((statsData?.installedUnitsCount ?? 0) / 100) * 100),
                 100
               )}% dari target alokasi bulanan
             </span>
-            <span className="font-medium text-emerald-600 dark:text-emerald-400">100% Target</span>
+            <span>Target 100 unit</span>
           </div>
         </div>
       </div>
@@ -394,7 +349,7 @@ export function MobileBranchHome() {
       {/* ── 4. TIM LAPANGAN CABANG (ala "Recipient" Image 2) ── */}
       <div className="px-5 space-y-2.5">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-foreground">Tim Lapangan Cabang</p>
+          <p className="text-xs font-semibold text-foreground">Tim Lapangan Cabang</p>
           <button
             onClick={() => navigate("/cabang/pemasangan")}
             className="text-[11px] font-semibold text-primary hover:underline"
@@ -409,7 +364,7 @@ export function MobileBranchHome() {
             onClick={() => navigate("/cabang/pemasangan")}
             className="flex flex-col items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
           >
-            <div className="w-13 h-13 rounded-full border-2 border-dashed border-border flex items-center justify-center text-muted-foreground hover:border-primary hover:text-primary transition-colors bg-muted/30">
+            <div className="w-13 h-13 rounded-full border-2 border-dashed border-border flex items-center justify-center text-muted-foreground hover:border-primary hover:text-primary transition-colors bg-muted/60">
               <Plus className="w-5 h-5" />
             </div>
             <span className="text-[10px] font-medium text-muted-foreground">Pasang</span>
@@ -418,10 +373,10 @@ export function MobileBranchHome() {
           {/* Technician Avatars */}
           {technicians.map((t) => (
             <div
-              key={t.name}
+              key={t.id}
               className="flex flex-col items-center gap-1.5 shrink-0"
             >
-              <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center font-bold text-sm text-slate-800 dark:text-slate-100 shadow-2xs">
+              <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-semibold text-sm text-foreground shadow-2xs">
                 {t.avatar}
               </div>
               <span className="text-[10px] font-semibold text-foreground max-w-[56px] truncate text-center">
@@ -435,7 +390,7 @@ export function MobileBranchHome() {
       {/* ── 5. AKTIVITAS & PENGIRIMAN TERKINI (ala "Transaction" Image 2) ── */}
       <div className="px-5 space-y-2.5">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-foreground">Pengiriman & Mutasi</p>
+          <p className="text-xs font-semibold text-foreground">Pengiriman & Mutasi</p>
           {pendingShipments.length > 0 && (
             <button
               onClick={() => navigate("/cabang/tracking")}
@@ -447,7 +402,7 @@ export function MobileBranchHome() {
         </div>
 
         {shipments.length === 0 ? (
-          <div className="p-6 rounded-3xl bg-card border border-border/70 text-center space-y-1.5">
+          <div className="p-6 rounded-3xl bg-card text-center space-y-1.5 shadow-[var(--surface-shadow)]">
             <Clock className="w-6 h-6 mx-auto text-muted-foreground/40" />
             <p className="text-xs font-semibold text-foreground">Tidak Ada Mutasi Baru</p>
             <p className="text-[11px] text-muted-foreground">Semua surat jalan telah diterima.</p>
@@ -460,7 +415,7 @@ export function MobileBranchHome() {
                 <button
                   key={s.id}
                   onClick={() => navigate(`/cabang/receive?shipment=${s.referenceNo}`)}
-                  className="w-full text-left p-3.5 rounded-2xl bg-card border border-border/70 shadow-xs flex items-center gap-3 hover:border-primary/40 active:scale-[0.99] transition-all"
+                  className="w-full text-left p-3.5 rounded-2xl bg-card flex items-center gap-3 active:scale-[0.99] transition-all shadow-[var(--surface-shadow)]"
                 >
                   <div
                     className={cn(
@@ -477,7 +432,7 @@ export function MobileBranchHome() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-mono text-xs font-bold text-foreground truncate">
+                    <p className=" text-xs font-semibold text-foreground truncate">
                       {s.referenceNo}
                     </p>
                     <p className="text-[10px] text-muted-foreground mt-0.5">
@@ -487,7 +442,7 @@ export function MobileBranchHome() {
                   <div className="text-right shrink-0">
                     <p
                       className={cn(
-                        "text-xs font-mono font-bold leading-tight",
+                        "text-xs font-semibold leading-tight",
                         isDone ? "text-emerald-600 dark:text-emerald-400" : "text-blue-600 dark:text-blue-400"
                       )}
                     >
@@ -516,7 +471,7 @@ export function MobileBranchHome() {
         <p className="text-[11px] text-muted-foreground font-medium">
           Aplikasi Monitoring Aksesoris · Perumdam Tirta Ardhia Rinjani
         </p>
-        <p className="text-[12px] font-bold text-foreground">
+        <p className="text-[12px] font-semibold text-foreground">
           Inovasi Digital - Tim IT Sekretariat
         </p>
       </div>

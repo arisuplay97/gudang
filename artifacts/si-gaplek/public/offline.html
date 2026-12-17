@@ -6,93 +6,44 @@
   <title>Aplikasi Aksesoris - Mode Offline</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
+    :root { --pg: #F1F2F4; --sf: #fff; --ink: #0B0D12; --mut: #667085; --ac: #1F6FEB; --acs: #E7F0FE; --am: #FCEBCB; --amt: #8F5A06; --sh: 0 1px 2px rgba(16,24,40,.05), 0 12px 32px -14px rgba(16,24,40,.18); }
+    @media (prefers-color-scheme: dark) {
+      :root { --pg: #0A0B0E; --sf: #15171C; --ink: #F3F4F6; --mut: #9AA1AD; --ac: #2F7BF0; --acs: #15264A; --am: #3A2A10; --amt: #E7B566; --sh: 0 0 0 1px rgba(255,255,255,.05); }
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
+      font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--pg);
+      color: var(--ink);
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 1.5rem;
+      padding: 20px;
+      -webkit-font-smoothing: antialiased;
     }
-    .card {
-      background: #1e293b;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 1.25rem;
-      padding: 2rem;
-      max-width: 420px;
-      width: 100%;
-      text-align: center;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
-    }
-    .icon-box {
-      width: 64px;
-      height: 64px;
-      background: rgba(2, 132, 199, 0.15);
-      border: 1px solid rgba(2, 132, 199, 0.3);
-      border-radius: 1rem;
-      margin: 0 auto 1.25rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #38bdf8;
-      font-size: 2rem;
-    }
-    h1 {
-      font-size: 1.25rem;
-      font-weight: 700;
-      margin-bottom: 0.5rem;
-      color: #f8fafc;
-    }
-    p {
-      font-size: 0.875rem;
-      color: #94a3b8;
-      line-height: 1.5;
-      margin-bottom: 1.5rem;
-    }
-    .badge {
-      display: inline-block;
-      padding: 0.25rem 0.75rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      background: rgba(245, 158, 11, 0.15);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      margin-bottom: 1rem;
-    }
-    button {
-      background: #0284c7;
-      color: white;
-      border: none;
-      padding: 0.75rem 1.5rem;
-      border-radius: 0.75rem;
-      font-weight: 600;
-      font-size: 0.875rem;
-      cursor: pointer;
-      width: 100%;
-      transition: background 0.2s;
-    }
-    button:hover {
-      background: #0369a1;
-    }
-    .footer {
-      margin-top: 1.5rem;
-      font-size: 0.75rem;
-      color: #64748b;
-    }
+    .card { background: var(--sf); border-radius: 24px; padding: 32px 24px 24px; max-width: 400px; width: 100%; text-align: center; box-shadow: var(--sh); }
+    .icon-box { width: 64px; height: 64px; background: var(--acs); color: var(--ac); border-radius: 20px; margin: 0 auto 18px; display: grid; place-items: center; }
+    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--am); color: var(--amt); margin-bottom: 12px; }
+    h1 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 8px; }
+    p { font-size: 14.5px; color: var(--mut); margin-bottom: 22px; }
+    button { background: var(--ac); color: #fff; border: 0; height: 52px; border-radius: 16px; font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; width: 100%; }
+    button:active { transform: scale(.98); }
+    .footer { margin-top: 18px; font-size: 12.5px; color: var(--mut); }
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="icon-box">📦</div>
+    <div class="icon-box" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 4.2-2.7M9.9 5.1A15 15 0 0 1 22 8.8M5 12.9a10 10 0 0 1 3.2-2.1M14.1 10.2a10 10 0 0 1 4.9 2.7M8.5 16.4a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/></svg>
+    </div>
     <div class="badge">Koneksi Terputus</div>
     <h1>Mode Luring</h1>
     <p>Aplikasi berada dalam mode luring. Anda dapat kembali menggunakan fitur sinkronisasi begitu perangkat Anda terhubung kembali ke jaringan internet.</p>
     <button onclick="window.location.reload()">Coba Muat Ulang</button>
     <div class="footer">Perumdam Tirta Ardhia Rinjani</div>
   </div>
+  <script>window.addEventListener("online", function () { window.location.reload(); });</script>
 </body>
 </html>

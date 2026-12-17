@@ -3,7 +3,7 @@ import { Router, type IRouter } from "express";
 import { eq, and, gte, lte, ilike, sql, desc } from "drizzle-orm";
 import crypto from "crypto";
 import { db, stockOutTable, stockOutItemsTable, itemsTable, unitsTable, departmentsTable, usersTable, locationsTable, warehousesTable, auditLogsTable, branchesTable, materialTrackingTable, materialTrackingEventsTable } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 import { StockService } from "../lib/stock-service";
 
@@ -77,7 +77,7 @@ router.get("/stock-out", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── CREATE ───
-router.post("/stock-out", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-out", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   let { departmentId, warehouseId, destinationBranchId, requestedBy, notes, transactionDate, items, details, autoFinalize } = req.body;
   const rawItems = items || details || [];
 
@@ -276,7 +276,7 @@ router.get("/stock-out/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── UPDATE / EDIT STOCK OUT ───
-router.patch("/stock-out/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/stock-out/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
@@ -339,7 +339,7 @@ router.patch("/stock-out/:id", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── DELETE STOCK OUT ───
-router.delete("/stock-out/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/stock-out/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
@@ -394,7 +394,7 @@ router.delete("/stock-out/:id", requireAuth, async (req, res): Promise<void> => 
 });
 
 // ─── FINALIZE (decreases stock, generates QR, creates tracking for TRACKED items) ───
-router.post("/stock-out/:id/finalize", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-out/:id/finalize", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
@@ -480,7 +480,7 @@ router.post("/stock-out/:id/finalize", requireAuth, async (req, res): Promise<vo
 });
 
 // ─── VOID ───
-router.post("/stock-out/:id/void", requireAuth, async (req, res): Promise<void> => {
+router.post("/stock-out/:id/void", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 

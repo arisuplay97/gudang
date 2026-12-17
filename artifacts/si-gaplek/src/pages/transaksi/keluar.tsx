@@ -18,8 +18,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus, Eye, Trash2, Camera, Search, FolderOpen,
   Printer, CheckCircle2, ChevronLeft, ChevronRight, Calendar,
-  Pencil, AlertTriangle, Package
+  Pencil, AlertTriangle, Package, Truck, Send
 } from "lucide-react";
+import {
+  formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter,
+  FormSection, Field, QtyStepper, MaterialPicker, EmptySlot, ConfirmDialog,
+} from "@/components/form-kit";
 import { useToast } from "@/hooks/use-toast";
 import { SuratJalanPrintModal, type SuratJalanData } from "@/components/print/surat-jalan-print";
 
@@ -72,7 +76,6 @@ export default function BarangKeluarPage() {
   const [viewId, setViewId] = useState<number | null>(null);
   const [printData, setPrintData] = useState<SuratJalanData | null>(null);
   const [details, setDetails] = useState<DetailEntry[]>([]);
-  const [barcodeInput, setBarcodeInput] = useState("");
   const [cameraScanOpen, setCameraScanOpen] = useState(false);
 
   // Edit states
@@ -95,7 +98,6 @@ export default function BarangKeluarPage() {
     notes: "",
     date: new Date().toISOString().split("T")[0],
   });
-  const [detailForm, setDetailForm] = useState({ itemId: "", quantity: "1" });
 
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -346,11 +348,10 @@ export default function BarangKeluarPage() {
     setDetails([]);
     setForm({
       referenceNumber: `BK-${Date.now().toString().slice(-6)}`,
-      branchId: branches[0]?.id ? String(branches[0].id) : "",
+      branchId: branches.length === 1 ? String(branches[0].id) : "",
       notes: "",
       date: new Date().toISOString().split("T")[0],
     });
-    setDetailForm({ itemId: "", quantity: "1" });
     setDialogOpen(true);
   };
 
@@ -367,7 +368,7 @@ export default function BarangKeluarPage() {
   };
 
   /* Add material to draft list by item object */
-  const addItemToDraft = useCallback((item: Item, qty: number = 1) => {
+  const addItemToDraft = useCallback((item: Item, qty: number = 1, announce: boolean = true) => {
     if ((item.status ?? "active") !== "active") {
       toast({ title: "Barang tidak aktif", description: "Material tidak dapat digunakan untuk transaksi.", variant: "destructive" });
       return;
@@ -380,26 +381,9 @@ export default function BarangKeluarPage() {
       }
       return [...ds, { itemId: item.id, quantity: safeQty, notes: null, _item: item }];
     });
-    toast({ title: `${item.name} ditambahkan (${safeQty} ${item.unitName || "unit"})` });
+    // Saat memilih dari daftar, baris baru sudah terlihat; toast hanya untuk scan kamera.
+    if (announce) toast({ title: `${item.name} ditambahkan (${safeQty} ${item.unitName || "unit"})` });
   }, [toast]);
-
-  /* Keyboard barcode scan handler */
-  const handleBarcodeKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && barcodeInput.trim()) {
-      const q = barcodeInput.trim().toLowerCase();
-      const item = items?.find(i =>
-        (i.barcode && i.barcode.toLowerCase() === q) ||
-        (i.code && i.code.toLowerCase() === q) ||
-        (i.name && i.name.toLowerCase().includes(q))
-      );
-      if (item) {
-        addItemToDraft(item);
-      } else {
-        toast({ title: "Material tidak ditemukan", description: "Material belum terdaftar di Master Material.", variant: "destructive" });
-      }
-      setBarcodeInput("");
-    }
-  };
 
   /* Camera scan detected */
   const handleCameraDetected = useCallback(async (barcode: string) => {
@@ -414,15 +398,18 @@ export default function BarangKeluarPage() {
     }
   }, [addItemToDraft]);
 
-  /* Manual dropdown add */
-  const addDetail = () => {
-    if (!detailForm.itemId) return;
-    const item = items?.find(i => i.id === parseInt(detailForm.itemId));
-    if (!item) return;
-    const qty = Math.max(1, parseInt(detailForm.quantity) || 1);
-    addItemToDraft(item, qty);
-    setDetailForm({ itemId: "", quantity: "1" });
-  };
+  /* Nilai turunan untuk form distribusi */
+  const activeItems = useMemo(() => (items ?? []).filter(i => (i.status ?? "active") === "active"), [items]);
+  const draftItemIds = useMemo(() => new Set(details.map(d => d.itemId)), [details]);
+  const totalDraftQty = useMemo(() => details.reduce((sum, d) => sum + d.quantity, 0), [details]);
+  const selectedBranchName = branches.find(b => String(b.id) === form.branchId)?.name ?? "";
+  const createBlocker = !form.branchId
+    ? "Pilih cabang penerima terlebih dahulu."
+    : !form.referenceNumber.trim()
+    ? "Isi nomor referensi / SPK."
+    : details.length === 0
+    ? "Tambahkan minimal satu material."
+    : null;
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -446,7 +433,7 @@ export default function BarangKeluarPage() {
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.05 }}
-        className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-2xl bg-card border border-border shadow-xs"
+        className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-2xl bg-card shadow-[var(--surface-shadow)]"
       >
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
@@ -457,7 +444,7 @@ export default function BarangKeluarPage() {
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            className="pl-9 h-9 text-xs bg-muted/30 border-border"
+            className="pl-9 h-9 text-xs bg-muted/60 border-border"
           />
         </div>
 
@@ -470,7 +457,7 @@ export default function BarangKeluarPage() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="h-9 text-xs w-36 bg-muted/30 border-border">
+            <SelectTrigger className="h-9 text-xs w-36 bg-muted/60 border-border">
               <Calendar className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
               <SelectValue placeholder="Semua Bulan" />
             </SelectTrigger>
@@ -492,7 +479,7 @@ export default function BarangKeluarPage() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="h-9 text-xs w-32 bg-muted/30 border-border">
+            <SelectTrigger className="h-9 text-xs w-32 bg-muted/60 border-border">
               <SelectValue placeholder="Semua Tahun" />
             </SelectTrigger>
             <SelectContent>
@@ -534,7 +521,7 @@ export default function BarangKeluarPage() {
           <CardContent className="p-0">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                <TableRow className="bg-muted/60 hover:bg-muted/40">
                   <TableHead className="text-xs font-semibold pl-4">No. Referensi / SPK</TableHead>
                   <TableHead className="text-xs font-semibold">Tanggal</TableHead>
                   <TableHead className="text-xs font-semibold">Cabang Tujuan</TableHead>
@@ -688,7 +675,7 @@ export default function BarangKeluarPage() {
                         setCurrentPage(1);
                       }}
                     >
-                      <SelectTrigger className="h-7 w-16 text-xs bg-muted/40 border-border">
+                      <SelectTrigger className="h-7 w-16 text-xs bg-muted/60 border-border">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -755,316 +742,240 @@ export default function BarangKeluarPage() {
 
       {/* ── Create Transaction Dialog ───────────────────────────── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Transaksi Barang Keluar (Distribusi Cabang)</DialogTitle>
-          </DialogHeader>
+        <DialogContent className={formDialogClass("lg")}>
+          <FormDialogHeader
+            icon={Truck}
+            title="Distribusi Material ke Cabang"
+            description="Catat material yang keluar dari gudang pusat. Surat Jalan ber-QR terbit otomatis saat dikirim."
+          />
 
-          <div className="space-y-4 py-2">
-            {/* Header Form */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">No. Referensi / SPK *</Label>
-                <Input
-                  value={form.referenceNumber}
-                  onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))}
-                  placeholder="BK-XXXXXX"
-                  className="font-mono text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Tanggal Distribusi</Label>
-                <Input
-                  type="date"
-                  value={form.date}
-                  onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-                  className="text-xs"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Cabang Penerima *</Label>
-                <Select value={form.branchId} onValueChange={v => setForm(f => ({ ...f, branchId: v }))}>
-                  <SelectTrigger className="text-xs">
-                    <SelectValue placeholder="Pilih cabang tujuan" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64">
-                    {branches.map(b => (
-                      <SelectItem key={b.id} value={b.id.toString()} className="text-xs">
-                        {b.name}{b.code ? ` (${b.code})` : ""}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Material selection section with Category */}
-            <div className="border rounded-xl p-3.5 space-y-3 bg-muted/20">
-              <div className="flex items-center justify-between">
-                <p className="font-semibold text-xs flex items-center gap-1.5 text-foreground">
-                  <Package className="w-3.5 h-3.5 text-primary" />
-                  Tambah Material Distribusi
-                </p>
-                <span className="text-[11px] text-muted-foreground">Scan barcode atau pilih material</span>
-              </div>
-
-              {/* Scan Barcode row */}
-              <div className="flex gap-2">
-                <div className="flex-1 relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    value={barcodeInput}
-                    onChange={e => setBarcodeInput(e.target.value)}
-                    onKeyDown={handleBarcodeKey}
-                    placeholder="Scan barcode / cari nama / kode material, lalu tekan Enter..."
-                    className="pl-9 h-9 text-xs"
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCameraScanOpen(true)}
-                  className="gap-1.5 h-9 text-xs"
-                >
-                  <Camera className="w-3.5 h-3.5" /> Kamera QR
-                </Button>
-              </div>
-
-              {/* Manual dropdown add with Category badge */}
-              <div className="flex gap-2 items-center">
-                <div className="flex-1">
-                  <Select value={detailForm.itemId} onValueChange={v => setDetailForm(f => ({ ...f, itemId: v }))}>
-                    <SelectTrigger className="h-9 text-xs">
-                      <SelectValue placeholder="Pilih barang material..." />
+          <FormDialogBody>
+            <FormSection step={1} title="Tujuan pengiriman" description="Ke cabang mana dan kapan material dikirim.">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Cabang penerima" required className="sm:col-span-2">
+                  <Select value={form.branchId} onValueChange={v => setForm(f => ({ ...f, branchId: v }))}>
+                    <SelectTrigger className="h-11">
+                      <SelectValue placeholder="Pilih cabang tujuan" />
                     </SelectTrigger>
-                    <SelectContent className="max-h-72">
-                      {items.filter(i => (i.status ?? "active") === "active").map(i => (
-                        <SelectItem key={i.id} value={i.id.toString()} className="text-xs">
-                          <span className="font-bold text-primary">[{i.categoryName || "Aksesoris"}]</span>{" "}
-                          <span className="font-mono">{i.code}</span> - {i.name}{" "}
-                          <span className="text-muted-foreground">({i.unitName || "unit"})</span>
+                    <SelectContent className="max-h-64">
+                      {branches.map(b => (
+                        <SelectItem key={b.id} value={b.id.toString()}>
+                          {b.name}{b.code ? ` (${b.code})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="w-24">
+                </Field>
+                <Field label="No. referensi / SPK" required hint="Terisi otomatis, boleh diganti sesuai nomor SPK.">
                   <Input
-                    type="number"
-                    min="1"
-                    value={detailForm.quantity}
-                    onChange={e => setDetailForm(f => ({ ...f, quantity: e.target.value }))}
-                    placeholder="Qty"
-                    className="h-9 text-xs text-center font-semibold"
+                    value={form.referenceNumber}
+                    onChange={e => setForm(f => ({ ...f, referenceNumber: e.target.value }))}
+                    placeholder="BK-XXXXXX"
+                    className="h-11 font-mono"
                   />
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={addDetail}
-                  disabled={!detailForm.itemId}
-                  className="h-9 text-xs gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Tambah
-                </Button>
+                </Field>
+                <Field label="Tanggal distribusi">
+                  <Input
+                    type="date"
+                    value={form.date}
+                    onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
+                    className="h-11"
+                  />
+                </Field>
               </div>
-            </div>
+            </FormSection>
 
-            {/* Draft items list with Kategori column */}
-            <AnimatePresence>
-              {details.length > 0 && (
-                <motion.div
-                  className="border rounded-xl overflow-hidden"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                >
-                  <Table>
-                    <TableHeader className="bg-muted/40">
-                      <TableRow>
-                        <TableHead className="text-xs font-semibold">Material & Kode</TableHead>
-                        <TableHead className="text-xs font-semibold">Kategori</TableHead>
-                        <TableHead className="text-xs font-semibold text-center w-28">Qty</TableHead>
-                        <TableHead className="text-xs font-semibold">Satuan</TableHead>
-                        <TableHead className="text-right text-xs font-semibold w-16 pr-3">Hapus</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
+            <FormSection
+              step={2}
+              title="Material yang dikirim"
+              description="Cari atau scan material, lalu atur jumlahnya di daftar."
+              action={
+                details.length > 0 ? (
+                  <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary">
+                    {details.length} material · {totalDraftQty} unit
+                  </span>
+                ) : undefined
+              }
+            >
+              <div className="space-y-3">
+                <MaterialPicker
+                  items={activeItems}
+                  onPick={item => addItemToDraft(item, 1, false)}
+                  onOpenCamera={() => setCameraScanOpen(true)}
+                  addedIds={draftItemIds}
+                />
+
+                {details.length === 0 ? (
+                  <EmptySlot
+                    icon={Package}
+                    title="Belum ada material"
+                    description="Ketik nama atau kode di kotak pencarian, atau scan barcode. Material yang dipilih muncul di sini."
+                  />
+                ) : (
+                  <ul className="divide-y divide-border/70 overflow-hidden rounded-xl bg-card shadow-[var(--surface-shadow)]">
+                    <AnimatePresence initial={false}>
                       {details.map((d, i) => (
-                        <TableRow key={d.itemId} className="hover:bg-muted/30">
-                          <TableCell className="py-2.5">
-                            <p className="font-medium text-xs">{d._item?.name ?? d.itemId}</p>
-                            <p className="text-[11px] font-mono text-muted-foreground">{d._item?.code}</p>
-                          </TableCell>
-                          <TableCell className="py-2.5">
-                            <Badge variant="outline" className="text-[10px] font-medium bg-muted/40">
-                              {d._item?.categoryName || "Aksesoris"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="py-2.5 text-center">
-                            <Input
-                              type="number"
-                              min="1"
-                              value={d.quantity}
-                              onChange={(e) => {
-                                const newQty = Math.max(1, parseInt(e.target.value) || 1);
-                                setDetails(ds => ds.map((dd, j) => j === i ? { ...dd, quantity: newQty } : dd));
-                              }}
-                              className="h-8 w-20 text-center mx-auto text-xs font-semibold"
-                            />
-                          </TableCell>
-                          <TableCell className="py-2.5 text-xs text-muted-foreground">
-                            {d._item?.unitName || "Unit"}
-                          </TableCell>
-                          <TableCell className="py-2.5 text-right pr-3">
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
-                              onClick={() => setDetails(ds => ds.filter((_, j) => j !== i))}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
+                        <motion.li
+                          key={d.itemId}
+                          layout
+                          initial={{ opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.18 }}
+                          className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3"
+                        >
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[12px] font-semibold tabular-nums text-muted-foreground">
+                            {i + 1}
+                          </span>
+                          <div className="min-w-[11rem] flex-1">
+                            <p className="truncate text-[13.5px] font-medium text-foreground">{d._item?.name ?? `Material #${d.itemId}`}</p>
+                            <p className="mt-0.5 flex items-center gap-2 text-[12px] text-muted-foreground">
+                              <span className="font-mono">{d._item?.code}</span>
+                              <span className="h-0.5 w-0.5 rounded-full bg-muted-foreground/60" />
+                              <span className="truncate">{d._item?.categoryName || "Aksesoris"}</span>
+                            </p>
+                          </div>
+                          <QtyStepper
+                            className="ml-auto"
+                            value={d.quantity}
+                            unit={d._item?.unitName || "unit"}
+                            aria-label={`Jumlah ${d._item?.name ?? "material"}`}
+                            onChange={qty => setDetails(ds => ds.map((dd, j) => (j === i ? { ...dd, quantity: qty } : dd)))}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setDetails(ds => ds.filter((_, j) => j !== i))}
+                            aria-label={`Hapus ${d._item?.name ?? "material"}`}
+                            className="grid h-9 w-9 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </motion.li>
                       ))}
-                    </TableBody>
-                  </Table>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                    </AnimatePresence>
+                  </ul>
+                )}
+              </div>
+            </FormSection>
 
-            {/* Catatan textarea dipindahkan ke paling bawah sesuai permintaan */}
-            <div className="space-y-1.5 pt-1">
-              <Label className="text-xs font-medium">Catatan Distribusi (Opsional)</Label>
+            <FormSection step={3} title="Catatan" description="Keterangan tambahan untuk petugas cabang (opsional).">
               <Textarea
                 value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                placeholder="Contoh: Pengiriman material aksesoris tahap 2 lombok tengah..."
+                placeholder="Contoh: Pengiriman aksesoris tahap 2 untuk pemasangan sambungan baru."
                 rows={2}
-                className="text-xs"
               />
-            </div>
-          </div>
+            </FormSection>
+          </FormDialogBody>
 
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
+          <FormDialogFooter
+            summary={
+              createBlocker ? (
+                <span className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                  {createBlocker}
+                </span>
+              ) : (
+                <span>
+                  <strong className="font-semibold text-foreground">{details.length} material · {totalDraftQty} unit</strong>
+                  {" "}ke <strong className="font-semibold text-foreground">{selectedBranchName}</strong>
+                </span>
+              )
+            }
+          >
+            <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => setDialogOpen(false)}>Batal</Button>
             <Button
-              variant="secondary"
+              variant="outline"
               onClick={() => saveMutation.mutate(false)}
-              disabled={!form.referenceNumber || details.length === 0 || saveMutation.isPending}
+              disabled={!!createBlocker || saveMutation.isPending}
             >
-              Simpan Draft
+              Simpan draft
             </Button>
             <Button
               onClick={() => saveMutation.mutate(true)}
-              disabled={!form.referenceNumber || details.length === 0 || saveMutation.isPending}
-              className="bg-primary text-primary-foreground gap-1.5 shadow-xs"
+              disabled={!!createBlocker || saveMutation.isPending}
+              className="gap-2"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              {saveMutation.isPending ? "Menyimpan..." : "Simpan & Kirim ke Cabang"}
+              <Send className="h-4 w-4" />
+              {saveMutation.isPending ? "Menyimpan…" : "Simpan & kirim"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ── Edit Transaction Dialog ─────────────────────────────── */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Edit Transaksi Barang Keluar</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">No. Referensi / Surat Jalan</Label>
-              <Input
-                value={editForm.referenceNumber}
-                onChange={e => setEditForm(f => ({ ...f, referenceNumber: e.target.value }))}
-                className="text-xs font-mono"
-              />
+        <DialogContent className={formDialogClass("md")}>
+          <FormDialogHeader
+            icon={Pencil}
+            title="Ubah Transaksi Distribusi"
+            description="Perbarui tujuan, tanggal, atau catatan. Daftar material tidak berubah."
+          />
+          <FormDialogBody>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Cabang penerima" className="sm:col-span-2">
+                <Select value={editForm.branchId} onValueChange={v => setEditForm(f => ({ ...f, branchId: v }))}>
+                  <SelectTrigger className="h-11">
+                    <SelectValue placeholder="Pilih cabang tujuan" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {branches.map(b => (
+                      <SelectItem key={b.id} value={b.id.toString()}>
+                        {b.name}{b.code ? ` (${b.code})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="No. referensi / Surat Jalan" required>
+                <Input
+                  value={editForm.referenceNumber}
+                  onChange={e => setEditForm(f => ({ ...f, referenceNumber: e.target.value }))}
+                  className="h-11 font-mono"
+                />
+              </Field>
+              <Field label="Tanggal transaksi">
+                <Input
+                  type="date"
+                  value={editForm.date}
+                  onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))}
+                  className="h-11"
+                />
+              </Field>
+              <Field label="Catatan" optional className="sm:col-span-2">
+                <Textarea
+                  value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))}
+                  rows={3}
+                  placeholder="Catatan perbaikan atau alasan revisi…"
+                />
+              </Field>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Tanggal Transaksi</Label>
-              <Input
-                type="date"
-                value={editForm.date}
-                onChange={e => setEditForm(f => ({ ...f, date: e.target.value }))}
-                className="text-xs"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Cabang Penerima</Label>
-              <Select
-                value={editForm.branchId}
-                onValueChange={v => setEditForm(f => ({ ...f, branchId: v }))}
-              >
-                <SelectTrigger className="text-xs">
-                  <SelectValue placeholder="Pilih cabang tujuan" />
-                </SelectTrigger>
-                <SelectContent className="max-h-64">
-                  {branches.map(b => (
-                    <SelectItem key={b.id} value={b.id.toString()} className="text-xs">
-                      {b.name}{b.code ? ` (${b.code})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Catatan Transaksi</Label>
-              <Textarea
-                value={editForm.notes}
-                onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))}
-                rows={3}
-                placeholder="Catatan perbaikan atau alasan revisi..."
-                className="text-xs"
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditDialogOpen(false)}>Batal</Button>
+          </FormDialogBody>
+          <FormDialogFooter>
+            <Button variant="ghost" onClick={() => setEditDialogOpen(false)}>Batal</Button>
             <Button
-              size="sm"
               onClick={() => updateMutation.mutate()}
               disabled={updateMutation.isPending || !editForm.referenceNumber}
             >
-              {updateMutation.isPending ? "Menyimpan..." : "Simpan Perubahan"}
+              {updateMutation.isPending ? "Menyimpan…" : "Simpan perubahan"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* ── Delete Confirmation Dialog ──────────────────────────── */}
-      <Dialog open={deleteConfirmId !== null} onOpenChange={o => !o && setDeleteConfirmId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-destructive">
-              <AlertTriangle className="w-5 h-5 text-destructive" />
-              Hapus Transaksi Keluar?
-            </DialogTitle>
-          </DialogHeader>
-          <div className="text-xs text-muted-foreground py-2 leading-relaxed space-y-2">
-            <p>
-              Apakah Anda yakin ingin menghapus transaksi keluar ini? Nomor seri dan unit pelacakan terkait akan dibatalkan secara aman.
-            </p>
-            <p className="p-2 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 font-medium">
-              Transaksi yang materialnya telah dipasang oleh teknisi lapangan atau diverifikasi SPI tidak dapat dihapus demi integritas audit.
-            </p>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteConfirmId(null)}>Batal</Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => deleteConfirmId && deleteMutation.mutate(deleteConfirmId)}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Menghapus..." : "Hapus Transaksi"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteConfirmId !== null}
+        onOpenChange={o => !o && setDeleteConfirmId(null)}
+        title="Hapus transaksi distribusi?"
+        description="Nomor seri dan unit pelacakan terkait ikut dibatalkan. Tindakan ini tidak dapat diurungkan."
+        note="Transaksi yang materialnya sudah dipasang teknisi atau diverifikasi SPI tidak dapat dihapus demi integritas audit."
+        confirmLabel="Hapus transaksi"
+        pendingLabel="Menghapus…"
+        pending={deleteMutation.isPending}
+        onConfirm={() => deleteConfirmId && deleteMutation.mutate(deleteConfirmId)}
+      />
 
       {/* ── Camera Scanner ──────────────────────────────────────── */}
       <BarcodeScanner
@@ -1096,7 +1007,7 @@ export default function BarangKeluarPage() {
 
             return (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 text-xs p-3.5 rounded-xl bg-muted/30 border border-border">
+                <div className="grid grid-cols-2 gap-3 text-xs p-3.5 rounded-xl bg-muted/60">
                   <div>
                     <span className="text-muted-foreground block mb-0.5">No. Referensi:</span>
                     <p className="font-mono font-bold text-primary">{refNumber}</p>
@@ -1123,9 +1034,9 @@ export default function BarangKeluarPage() {
                   )}
                 </div>
 
-                <div className="border rounded-xl overflow-hidden">
+                <div className="rounded-xl overflow-hidden shadow-[var(--surface-shadow)]">
                   <Table>
-                    <TableHeader className="bg-muted/40">
+                    <TableHeader className="bg-muted/60">
                       <TableRow>
                         <TableHead className="text-xs font-semibold">Material</TableHead>
                         <TableHead className="text-xs font-semibold">Kategori</TableHead>

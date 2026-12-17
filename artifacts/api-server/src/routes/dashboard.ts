@@ -4,7 +4,7 @@ import { eq, sql, gte, and, lt, desc } from "drizzle-orm";
 import {
   db, itemsTable, stockOutTable, auditLogsTable, usersTable,
   materialTrackingTable, stockOutItemsTable, installationEvidenceTable, branchesTable,
-  branchStocksTable,
+  branchStocksTable, installationAllocationsTable,
 } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 
@@ -13,7 +13,7 @@ const router: IRouter = Router();
 const SLA_DAYS = 7;
 
 // GET /dashboard/summary — Ringkasan dashboard pusat
-router.get("/dashboard/summary", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> => {
   try {
     const allItems = await db.select().from(itemsTable);
     const totalItems = allItems.length;
@@ -90,7 +90,8 @@ router.get("/dashboard/summary", requireAuth, async (_req, res): Promise<void> =
       needsAttentionCount,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || "Gagal memuat ringkasan dashboard" });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Gagal memuat ringkasan dashboard" });
   }
 });
 
@@ -214,12 +215,13 @@ router.get("/dashboard/stock-movement", requireAuth, async (req, res): Promise<v
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Terjadi kesalahan pada server." });
   }
 });
 
 // GET /dashboard/branch-installation-ranking
-router.get("/dashboard/branch-installation-ranking", requireAuth, async (_req, res): Promise<void> => {
+router.get("/dashboard/branch-installation-ranking", requireAuth, async (req, res): Promise<void> => {
   try {
     const branches = await db.select().from(branchesTable).orderBy(branchesTable.id);
 
@@ -333,7 +335,8 @@ router.get("/dashboard/branch-installation-ranking", requireAuth, async (_req, r
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    req.log?.error({ err: err }, "Request gagal");
+    res.status(500).json({ error: "Terjadi kesalahan pada server." });
   }
 });
 
@@ -372,6 +375,24 @@ router.get("/dashboard/exceptions", requireAuth, async (_req, res): Promise<void
       .from(installationEvidenceTable)
       .where(eq(installationEvidenceTable.status, "PENDING"));
 
+    // Selisih pemasangan yang wajib diretur ke gudang (SLA 7 hari sejak verifikasi)
+    const obligationRows = await db.select({
+      qty: sql<number>`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty}`,
+      dueAt: installationAllocationsTable.returnDueAt,
+    })
+      .from(installationAllocationsTable)
+      .where(and(
+        eq(installationAllocationsTable.status, "VERIFIED"),
+        sql`${installationAllocationsTable.quantity} - COALESCE(${installationAllocationsTable.installedQty}, ${installationAllocationsTable.quantity}) - ${installationAllocationsTable.returnedQty} > 0`,
+      ));
+    const nowMs = Date.now();
+    let returnObligationUnits = 0;
+    let returnOverdueUnits = 0;
+    for (const o of obligationRows) {
+      returnObligationUnits += Number(o.qty);
+      if (o.dueAt && new Date(o.dueAt as any).getTime() < nowMs) returnOverdueUnits += Number(o.qty);
+    }
+
     res.json({
       overdue: Number(overdueResult?.count ?? 0),
       locationMismatch: Number(mismatchResult?.count ?? 0),
@@ -379,9 +400,11 @@ router.get("/dashboard/exceptions", requireAuth, async (_req, res): Promise<void
       waitingVerification: Number(pendingVerif?.count ?? 0),
       stockCritical: 0,
       stockEmpty: 0,
+      returnObligationUnits,
+      returnOverdueUnits,
     });
   } catch (err) {
-    res.json({ overdue: 0, locationMismatch: 0, evidenceRejected: 0, waitingVerification: 0, stockCritical: 0, stockEmpty: 0 });
+    res.json({ overdue: 0, locationMismatch: 0, evidenceRejected: 0, waitingVerification: 0, stockCritical: 0, stockEmpty: 0, returnObligationUnits: 0, returnOverdueUnits: 0 });
   }
 });
 

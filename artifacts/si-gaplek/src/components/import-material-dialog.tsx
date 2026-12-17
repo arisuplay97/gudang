@@ -321,7 +321,7 @@ export function ImportMaterialDialog({ open, onClose, onSuccess }: ImportMateria
         </DialogHeader>
 
         {/* Upload Dropzone */}
-        <div className="p-5 space-y-4 bg-muted/10 border-b">
+        <div className="p-5 space-y-4 bg-muted/60 border-b">
           <input
             type="file"
             ref={fileInputRef}
@@ -422,13 +422,12 @@ export function ImportMaterialDialog({ open, onClose, onSuccess }: ImportMateria
 
         {/* Footer */}
         <DialogFooter className="p-4 border-t bg-card flex flex-row items-center justify-between sm:justify-between">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+          <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>
           <Button
             onClick={handleSaveImport}
             disabled={parsedRows.length === 0 || validCount === 0 || isSubmitting}
-            size="sm"
             className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5"
           >
             {isSubmitting ? "Mengimport..." : `Simpan ${validCount} Material`}

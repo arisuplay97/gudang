@@ -123,7 +123,7 @@ export default function LaporanTeknisiPage() {
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="border bg-card">
+        <Card className="bg-card shadow-[var(--surface-shadow)]">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-[#5b7553]/10 flex items-center justify-center text-[#5b7553] shrink-0">
               <Users className="w-5 h-5" />
@@ -135,7 +135,7 @@ export default function LaporanTeknisiPage() {
           </CardContent>
         </Card>
 
-        <Card className="border bg-card">
+        <Card className="bg-card shadow-[var(--surface-shadow)]">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
               <Wrench className="w-5 h-5" />
@@ -147,7 +147,7 @@ export default function LaporanTeknisiPage() {
           </CardContent>
         </Card>
 
-        <Card className="border bg-card">
+        <Card className="bg-card shadow-[var(--surface-shadow)]">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
               <Layers className="w-5 h-5" />
@@ -161,7 +161,7 @@ export default function LaporanTeknisiPage() {
       </div>
 
       {/* Filter Bar */}
-      <Card className="border bg-card">
+      <Card className="bg-card shadow-[var(--surface-shadow)]">
         <CardContent className="p-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             <div className="relative">
@@ -222,11 +222,11 @@ export default function LaporanTeknisiPage() {
 
         {/* Tab 1: Rekap Performa Teknisi */}
         <TabsContent value="rekap">
-          <Card className="border bg-card">
+          <Card className="bg-card shadow-[var(--surface-shadow)]">
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableRow className="bg-muted/60 hover:bg-muted/40">
                     <TableHead className="w-12 text-center text-xs font-semibold">No</TableHead>
                     <TableHead className="text-xs font-semibold">Nama Petugas / Teknisi</TableHead>
                     <TableHead className="text-xs font-semibold">Cabang</TableHead>
@@ -287,11 +287,11 @@ export default function LaporanTeknisiPage() {
 
         {/* Tab 2: Riwayat Pemasangan Rinci */}
         <TabsContent value="detail">
-          <Card className="border bg-card">
+          <Card className="bg-card shadow-[var(--surface-shadow)]">
             <CardContent className="p-0">
               <Table>
                 <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableRow className="bg-muted/60 hover:bg-muted/40">
                     <TableHead className="w-12 text-center text-xs font-semibold">No</TableHead>
                     <TableHead className="text-xs font-semibold">Tanggal</TableHead>
                     <TableHead className="text-xs font-semibold">Surat Jalan / BPB</TableHead>

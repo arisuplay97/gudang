@@ -90,7 +90,7 @@ export function MaterialDetailDrawer({
         <DrawerHeader className="p-4 pb-2 text-left space-y-1">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border/60">
+              <span className="font-mono text-[10px] font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
                 {item.itemCode}
               </span>
               <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
@@ -102,13 +102,13 @@ export function MaterialDetailDrawer({
             {/* Status Tag */}
             <div>
               {isSafe && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
                   Aman
                 </span>
               )}
               {isLow && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-400">
                   <span className="relative flex h-1.5 w-1.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500" />
@@ -117,7 +117,7 @@ export function MaterialDetailDrawer({
                 </span>
               )}
               {isOut && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/25">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-rose-500/10 text-rose-700 dark:text-rose-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-rose-500 ring-2 ring-rose-500/20" />
                   Habis
                 </span>
@@ -125,7 +125,7 @@ export function MaterialDetailDrawer({
             </div>
           </div>
 
-          <DrawerTitle className="text-lg font-bold text-foreground tracking-tight pt-1">
+          <DrawerTitle className="text-lg font-semibold text-foreground tracking-tight pt-1">
             {item.itemName}
           </DrawerTitle>
           <DrawerDescription className="text-xs text-muted-foreground">
@@ -135,13 +135,13 @@ export function MaterialDetailDrawer({
 
         {/* Segmented Pill Tabs (iOS / Figma Style) */}
         <div className="px-4 py-1">
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-muted/60 border border-border/50 text-xs font-medium">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-muted/60 text-xs font-medium">
             <button
               onClick={() => setActiveTab("detail")}
               className={cn(
                 "py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 select-none",
                 activeTab === "detail"
-                  ? "bg-card text-foreground font-semibold shadow-xs"
+                  ? "bg-card text-foreground font-semibold shadow-[var(--surface-shadow)]"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -153,7 +153,7 @@ export function MaterialDetailDrawer({
               className={cn(
                 "py-1.5 rounded-lg transition-all flex items-center justify-center gap-1.5 select-none",
                 activeTab === "ledger"
-                  ? "bg-card text-foreground font-semibold shadow-xs"
+                  ? "bg-card text-foreground font-semibold shadow-[var(--surface-shadow)]"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -169,33 +169,33 @@ export function MaterialDetailDrawer({
             <div className="space-y-3.5">
               {/* 2x2 Metric Card */}
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="p-3 rounded-xl bg-muted/30 border border-border/50">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 block">
+                <div className="p-3 rounded-xl bg-muted/60">
+                  <span className="text-[10px] font-semibold text-muted-foreground/80 block">
                     Sisa Fisik Saat Ini
                   </span>
                   <div className="flex items-baseline gap-1 mt-0.5">
-                    <span className="font-mono text-2xl font-bold text-foreground">
+                    <span className="font-mono text-2xl font-semibold text-foreground">
                       {formatNumber(item.quantity)}
                     </span>
-                    <span className="text-xs text-muted-foreground uppercase">{item.unitName || "pcs"}</span>
+                    <span className="text-xs text-muted-foreground">{item.unitName || "pcs"}</span>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-muted/30 border border-border/50">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 block">
+                <div className="p-3 rounded-xl bg-muted/60">
+                  <span className="text-[10px] font-semibold text-muted-foreground/80 block">
                     Batas Minimum (Safety)
                   </span>
                   <div className="flex items-baseline gap-1 mt-0.5">
-                    <span className="font-mono text-2xl font-bold text-amber-600 dark:text-amber-400">
+                    <span className="font-mono text-2xl font-semibold text-amber-600 dark:text-amber-400">
                       {minStock}
                     </span>
-                    <span className="text-xs text-muted-foreground uppercase">{item.unitName || "pcs"}</span>
+                    <span className="text-xs text-muted-foreground">{item.unitName || "pcs"}</span>
                   </div>
                 </div>
               </div>
 
               {/* Analisis Laju Pemakaian Card */}
-              <div className="p-3.5 rounded-2xl bg-muted/20 border border-border/70 space-y-2.5">
+              <div className="p-3.5 rounded-2xl bg-muted/60 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-foreground flex items-center gap-1.5">
                     <Flame className="w-3.5 h-3.5 text-amber-500" />
@@ -205,20 +205,20 @@ export function MaterialDetailDrawer({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2.5 rounded-xl bg-card border border-border/50">
+                  <div className="p-2.5 rounded-xl bg-card shadow-[var(--surface-shadow)]">
                     <span className="text-[10px] text-muted-foreground block">Laju Pemasangan</span>
-                    <span className="font-mono text-sm font-bold text-foreground">
+                    <span className="font-mono text-sm font-semibold text-foreground">
                       {item.dailyBurnRate ?? 0}
                     </span>
                     <span className="text-[10px] text-muted-foreground ml-1">unit/hari</span>
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-card border border-border/50">
+                  <div className="p-2.5 rounded-xl bg-card shadow-[var(--surface-shadow)]">
                     <span className="text-[10px] text-muted-foreground block">Estimasi Sisa Waktu</span>
                     {item.runoutDays !== null && item.runoutDays !== undefined ? (
                       <span
                         className={cn(
-                          "font-mono text-sm font-bold",
+                          "font-mono text-sm font-semibold",
                           item.runoutDays <= 3
                             ? "text-rose-600 dark:text-rose-400"
                             : item.runoutDays <= 7
@@ -235,7 +235,7 @@ export function MaterialDetailDrawer({
                 </div>
 
                 {item.runoutDays != null && item.runoutDays <= 3 && (
-                  <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] flex items-center gap-2">
+                  <div className="p-2 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[11px] flex items-center gap-2">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>Stok kritis! Segera ajukan restock ke Gudang Pusat.</span>
                   </div>
@@ -244,7 +244,7 @@ export function MaterialDetailDrawer({
 
               {/* Safety Stock Threshold Configurator (Admin/Gudang only) */}
               {canEditThreshold && (
-              <div className="p-3.5 rounded-2xl bg-sky-500/5 border border-sky-500/20 space-y-2">
+              <div className="p-3.5 rounded-2xl bg-sky-500/5 space-y-2">
                 <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                   <SlidersHorizontal className="w-3.5 h-3.5 text-sky-600" />
                   Ubah Ambang Batas Minimum Cabang
@@ -259,7 +259,7 @@ export function MaterialDetailDrawer({
                     min="0"
                     value={editMinVal}
                     onChange={(e) => setEditMinVal(Math.max(0, parseInt(e.target.value) || 0))}
-                    className="h-8 text-xs font-mono font-bold w-24 text-center"
+                    className="h-8 text-xs font-mono font-semibold w-24 text-center"
                   />
                   <Button
                     size="sm"
@@ -287,7 +287,7 @@ export function MaterialDetailDrawer({
                   Memuat riwayat mutasi...
                 </div>
               ) : ledgerRows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-muted-foreground italic rounded-xl bg-muted/20 border border-border/50">
+                <div className="p-8 text-center text-xs text-muted-foreground italic rounded-xl bg-muted/60">
                   Belum ada catatan mutasi fisik untuk material ini.
                 </div>
               ) : (
@@ -305,7 +305,7 @@ export function MaterialDetailDrawer({
                           )}
                         />
 
-                        <div className="p-3 rounded-xl bg-muted/30 border border-border/60 text-xs space-y-1">
+                        <div className="p-3 rounded-xl bg-muted/60 text-xs space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="font-semibold text-foreground">
                               {m.movementType === "INSTALLATION"
@@ -320,7 +320,7 @@ export function MaterialDetailDrawer({
                             </span>
                             <span
                               className={cn(
-                                "font-mono font-bold text-xs",
+                                "font-mono font-semibold text-xs",
                                 isMasuk ? "text-emerald-600 dark:text-emerald-400" : "text-sky-600 dark:text-sky-400"
                               )}
                             >

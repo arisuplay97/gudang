@@ -2,7 +2,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and, ilike, sql, desc } from "drizzle-orm";
 import { db, consignmentsTable, itemsTable, suppliersTable, warehousesTable, usersTable, auditLogsTable } from "@workspace/db";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireRole } from "../lib/auth";
 import { generateRefNo } from "../lib/refgen";
 
 const router: IRouter = Router();
@@ -61,7 +61,7 @@ router.get("/consignments", requireAuth, async (req, res): Promise<void> => {
 });
 
 // ─── CREATE ───
-router.post("/consignments", requireAuth, async (req, res): Promise<void> => {
+router.post("/consignments", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
     const { itemId, quantity, unitPrice, supplierId, warehouseId, receivedDate, expiryDate, notes } = req.body;
 
     if (!itemId || !quantity || quantity <= 0) { res.status(400).json({ error: "Item dan quantity wajib diisi" }); return; }
@@ -135,7 +135,7 @@ router.get("/consignments/:id", requireAuth, async (req, res): Promise<void> => 
 });
 
 // ─── UPDATE STATUS ───
-router.patch("/consignments/:id", requireAuth, async (req, res): Promise<void> => {
+router.patch("/consignments/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 
@@ -153,7 +153,7 @@ router.patch("/consignments/:id", requireAuth, async (req, res): Promise<void> =
 });
 
 // ─── DELETE ───
-router.delete("/consignments/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/consignments/:id", requireAuth, requireRole("ADMIN", "GUDANG"), async (req, res): Promise<void> => {
     const id = parseInt(req.params.id);
     if (isNaN(id)) { res.status(400).json({ error: "ID tidak valid" }); return; }
 

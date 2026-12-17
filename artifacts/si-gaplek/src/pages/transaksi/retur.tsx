@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Eye, Trash2, RotateCcw, FolderOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { formDialogClass, FormDialogHeader, FormDialogBody, FormDialogFooter, FormSection, Field, QtyStepper, MaterialPicker, EmptySlot } from "@/components/form-kit";
+import { RotateCcw as FormHeaderIcon } from "lucide-react";
 
 interface Return {
   id: number;
@@ -55,6 +57,7 @@ interface Warehouse {
 
 interface ItemEntry {
   itemId: number;
+  allocationId?: number | null;
   quantity: number;
   condition: string;
   unitPrice: number;
@@ -74,15 +77,6 @@ export default function ReturPage() {
     transactionDate: new Date().toISOString().split("T")[0],
   });
   const [items, setItems_] = useState<ItemEntry[]>([]);
-  const [detailForm, setDetailForm] = useState({
-    itemId: "",
-    quantity: "1",
-    condition: "good",
-    unitPrice: "",
-    serialNumber: "",
-    notes: "",
-  });
-
   const { toast } = useToast();
   const qc = useQueryClient();
 
@@ -95,6 +89,19 @@ export default function ReturPage() {
     queryKey: ["items"],
     queryFn: () => apiFetch<Item[] | { data: Item[] }>("/api/items?limit=100"),
   });
+
+  const { data: obligationsData } = useQuery({
+    queryKey: ["return-obligations"],
+    queryFn: () => apiFetch<any[] | { data: any[] }>("/api/branch/return-obligations"),
+  });
+
+  const obligations: any[] = useMemo(() => {
+    if (Array.isArray(obligationsData)) return obligationsData;
+    if (obligationsData && typeof obligationsData === "object" && Array.isArray((obligationsData as any).data)) {
+      return (obligationsData as any).data;
+    }
+    return [];
+  }, [obligationsData]);
 
   const { data: warehousesData } = useQuery({
     queryKey: ["warehouses"],
@@ -136,12 +143,13 @@ export default function ReturPage() {
       apiFetch("/api/returns", {
         method: "POST",
         body: JSON.stringify({
-          type: form.type,
+          type: "from_field",
           warehouseId: form.warehouseId ? parseInt(form.warehouseId) : null,
           notes: form.notes || null,
           transactionDate: form.transactionDate,
           items: items.map((i) => ({
             itemId: i.itemId,
+            allocationId: i.allocationId ?? undefined,
             quantity: i.quantity,
             condition: i.condition,
             unitPrice: i.unitPrice || 0,
@@ -153,6 +161,7 @@ export default function ReturPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["returns"] });
       qc.invalidateQueries({ queryKey: ["items"] });
+      qc.invalidateQueries({ queryKey: ["return-obligations"] });
       setDialogOpen(false);
       toast({ title: "Retur berhasil disimpan" });
     },
@@ -167,29 +176,42 @@ export default function ReturPage() {
       notes: "",
       transactionDate: new Date().toISOString().split("T")[0],
     });
-    setDetailForm({ itemId: "", quantity: "1", condition: "good", unitPrice: "", serialNumber: "", notes: "" });
     setDialogOpen(true);
   };
 
-  const addItem = () => {
-    if (!detailForm.itemId) return;
-    const item = allItems?.find((i) => i.id === parseInt(detailForm.itemId));
-    if (!item) return;
+  const startObligationReturn = (ob: any) => {
+    const item = allItems.find((i) => i.id === ob.itemId);
+    setItems_(item
+      ? [{ itemId: ob.itemId, allocationId: ob.allocationId, quantity: ob.outstandingQty, condition: "good", unitPrice: parseFloat(String(item.unitPrice ?? 0)) || 0, serialNumber: null, notes: null, _item: item }]
+      : []);
+    setForm({
+      type: "from_field",
+      warehouseId: "",
+      notes: `Retur selisih pemasangan (${ob.referenceNo ?? ""})`,
+      transactionDate: new Date().toISOString().split("T")[0],
+    });
+    setDialogOpen(true);
+  };
+
+  const addPickedItem = (item: Item) => {
     setItems_((prev) => [
       ...prev,
       {
         itemId: item.id,
-        quantity: parseInt(detailForm.quantity) || 1,
-        condition: detailForm.condition,
-        unitPrice: parseFloat(detailForm.unitPrice) || 0,
-        serialNumber: detailForm.serialNumber || null,
-        notes: detailForm.notes || null,
+        quantity: 1,
+        condition: "good",
+        unitPrice: parseFloat(String(item.unitPrice ?? 0)) || 0,
+        serialNumber: null,
+        notes: null,
         _item: item,
       },
     ]);
-    setDetailForm({ itemId: "", quantity: "1", condition: "good", unitPrice: "", serialNumber: "", notes: "" });
   };
 
+  const updateItem = (index: number, patch: Partial<ItemEntry>) =>
+    setItems_((prev) => prev.map((d, j) => (j === index ? { ...d, ...patch } : d)));
+
+  // "Ke Supplier" hanya untuk menampilkan data lama; retur baru selalu dari lapangan.
   const typeLabel = (t: string) => (t === "from_field" ? "Dari Lapangan" : "Ke Supplier");
   const conditionLabel = (c: string) => (c === "good" ? "Baik" : "Rusak");
 
@@ -198,7 +220,7 @@ export default function ReturPage() {
       {isMobile ? (
         <div className="space-y-4 pb-24">
           {/* Header Mobile */}
-          <div className="p-4 rounded-3xl bg-linear-to-br from-card via-card to-muted/40 border border-border/60 shadow-xs space-y-2">
+          <div className="p-4 rounded-3xl bg-linear-to-br from-card via-card to-muted/40 shadow-xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-wider uppercase text-amber-500 px-2.5 py-0.5 rounded-full bg-amber-500/10">
                 Logistik & Retur
@@ -207,9 +229,9 @@ export default function ReturPage() {
                 {returns.length} Dokumen
               </span>
             </div>
-            <h1 className="text-xl font-black text-foreground tracking-tight">Retur Material</h1>
+            <h1 className="text-xl font-semibold text-foreground tracking-tight">Retur Material</h1>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Catat pengembalian material rusak atau sisa pasang proyek ke gudang pusat/supplier.
+              Catat pengembalian material rusak atau sisa pasang proyek ke gudang pusat.
             </p>
             <Button
               onClick={openCreate}
@@ -228,7 +250,7 @@ export default function ReturPage() {
                 <Skeleton className="h-20 w-full rounded-2xl" />
               </div>
             ) : returns.length === 0 ? (
-              <div className="p-8 text-center rounded-3xl bg-card border border-border/60 text-muted-foreground space-y-2">
+              <div className="p-8 text-center rounded-3xl bg-card text-muted-foreground space-y-2 shadow-[var(--surface-shadow)]">
                 <FolderOpen className="w-8 h-8 mx-auto text-muted-foreground/30" />
                 <p className="text-xs font-semibold text-foreground">Belum Ada Riwayat Retur</p>
                 <p className="text-[11px] text-muted-foreground">
@@ -240,7 +262,7 @@ export default function ReturPage() {
                 <div
                   key={r.id}
                   onClick={() => setViewId(r.id)}
-                  className="p-4 rounded-3xl bg-card border border-border/60 shadow-2xs hover:border-primary/40 transition-all cursor-pointer space-y-2.5 active:scale-[0.99]"
+                  className="p-4 rounded-3xl bg-card transition-all cursor-pointer space-y-2.5 active:scale-[0.99] shadow-[var(--surface-shadow)]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-bold text-xs text-foreground">{r.referenceNo}</span>
@@ -261,7 +283,7 @@ export default function ReturPage() {
                   </div>
 
                   {r.notes && (
-                    <p className="text-[11px] text-muted-foreground bg-muted/40 p-2 rounded-xl line-clamp-2">
+                    <p className="text-[11px] text-muted-foreground bg-muted/60 p-2 rounded-xl line-clamp-2">
                       {r.notes}
                     </p>
                   )}
@@ -276,12 +298,48 @@ export default function ReturPage() {
           <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Retur Barang</h1>
-              <p className="text-muted-foreground text-sm">Pengembalian barang dari lapangan atau ke supplier.</p>
+              <p className="text-muted-foreground text-sm">Pengembalian barang dari lapangan ke gudang.</p>
             </div>
             <Button onClick={openCreate} size="sm">
               <Plus className="w-4 h-4 mr-2" /> Buat Retur
             </Button>
           </motion.div>
+
+
+          {obligations.length > 0 && (
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 }}>
+              <div className="rounded-2xl bg-card p-4 shadow-[var(--surface-shadow)] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Selisih wajib retur</p>
+                    <p className="text-xs text-muted-foreground">Material yang tidak terpasang harus kembali ke gudang dalam 7 hari sejak verifikasi.</p>
+                  </div>
+                  <Badge variant="secondary" className="px-2.5 py-0.5 text-xs font-semibold">{obligations.length} alokasi</Badge>
+                </div>
+                <ul className="divide-y divide-border/60">
+                  {obligations.map((ob: any) => (
+                    <li key={ob.allocationId} className="flex flex-wrap items-center gap-3 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-medium text-foreground">{ob.itemName ?? `Material #${ob.itemId}`}</p>
+                        <p className="text-xs text-muted-foreground font-mono">{ob.referenceNo} · {ob.branchName ?? ""}</p>
+                      </div>
+                      <span className="tabular-nums text-sm font-semibold text-foreground">{ob.outstandingQty} unit</span>
+                      {ob.overdue ? (
+                        <span className="rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-rose-600 dark:text-rose-400">Lewat SLA</span>
+                      ) : (
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${(ob.daysLeft ?? 9) <= 2 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted text-muted-foreground"}`}>
+                          {ob.daysLeft ?? "-"} hari lagi
+                        </span>
+                      )}
+                      <Button size="sm" variant="outline" className="h-8" onClick={() => startObligationReturn(ob)}>
+                        Retur
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </motion.div>
+          )}
 
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
             <Badge variant="secondary" className="text-sm font-medium px-3 py-1">
@@ -294,7 +352,7 @@ export default function ReturPage() {
               <CardContent className="p-0">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-muted/30">
+                    <TableRow className="bg-muted/60">
                       <TableHead>No. Referensi</TableHead>
                       <TableHead>Tanggal</TableHead>
                       <TableHead>Tipe</TableHead>
@@ -351,172 +409,156 @@ export default function ReturPage() {
 
       {/* Dialog Buat Retur */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border-0 shadow-2xl bg-card">
-          <DialogHeader>
-            <DialogTitle>Buat Retur Barang</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Tipe Retur *</Label>
-                <Select value={form.type} onValueChange={(v) => setForm((f) => ({ ...f, type: v }))}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="from_field">Dari Lapangan</SelectItem>
-                    <SelectItem value="to_supplier">Ke Supplier</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Tanggal *</Label>
-                <Input
-                  type="date"
-                  value={form.transactionDate}
-                  onChange={(e) => setForm((f) => ({ ...f, transactionDate: e.target.value }))}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Gudang</Label>
-                <Select value={form.warehouseId} onValueChange={(v) => setForm((f) => ({ ...f, warehouseId: v }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Pilih gudang (opsional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {warehouses?.map((w) => (
-                      <SelectItem key={w.id} value={w.id.toString()}>
-                        {w.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Catatan</Label>
-                <Input
-                  value={form.notes}
-                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                  placeholder="Opsional"
-                />
-              </div>
-            </div>
-
-            {/* Tambah Item */}
-            <div className="border rounded-lg p-3 space-y-3">
-              <p className="font-medium text-sm">Tambah Barang</p>
-              <div className="grid grid-cols-2 gap-2">
-                <Select value={detailForm.itemId} onValueChange={(v) => setDetailForm((f) => ({ ...f, itemId: v }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Pilih barang" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {allItems?.map((i) => (
-                      <SelectItem key={i.id} value={i.id.toString()}>
-                        {i.code} - {i.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="flex gap-2">
+        <DialogContent className={formDialogClass("lg")}>
+          <FormDialogHeader
+            icon={FormHeaderIcon}
+            title="Buat Retur Material"
+            description="Catat material rusak atau sisa pasang yang dikembalikan dari lapangan ke gudang."
+          />
+          <FormDialogBody>
+            <FormSection step={1} title="Informasi retur">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Tanggal" required>
                   <Input
-                    type="number"
-                    min="1"
-                    value={detailForm.quantity}
-                    onChange={(e) => setDetailForm((f) => ({ ...f, quantity: e.target.value }))}
-                    className="w-20"
-                    placeholder="Qty"
+                    type="date"
+                    value={form.transactionDate}
+                    onChange={(e) => setForm((f) => ({ ...f, transactionDate: e.target.value }))}
                   />
-                  <Select
-                    value={detailForm.condition}
-                    onValueChange={(v) => setDetailForm((f) => ({ ...f, condition: v }))}
-                  >
-                    <SelectTrigger className="flex-1">
-                      <SelectValue />
+                </Field>
+                <Field label="Gudang" optional>
+                  <Select value={form.warehouseId} onValueChange={(v) => setForm((f) => ({ ...f, warehouseId: v }))}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Pilih gudang" />
                     </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="good">Baik</SelectItem>
-                      <SelectItem value="damaged">Rusak</SelectItem>
+                    <SelectContent className="max-h-64">
+                      {warehouses?.map((w) => (
+                        <SelectItem key={w.id} value={w.id.toString()}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
+                <Field label="Catatan" optional className="sm:col-span-2">
+                  <Input
+                    value={form.notes}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="Contoh: sisa pemasangan SPK-0123"
+                  />
+                </Field>
               </div>
-              <div className="flex gap-2">
-                <Input
-                  value={detailForm.serialNumber}
-                  onChange={(e) => setDetailForm((f) => ({ ...f, serialNumber: e.target.value }))}
-                  placeholder="No. Serial (opsional)"
-                  className="flex-1 font-mono"
-                />
-                <Input
-                  type="number"
-                  min="0"
-                  value={detailForm.unitPrice}
-                  onChange={(e) => setDetailForm((f) => ({ ...f, unitPrice: e.target.value }))}
-                  placeholder="Harga satuan"
-                  className="w-36"
-                />
-                <Button type="button" onClick={addItem} disabled={!detailForm.itemId}>
-                  Tambah
-                </Button>
-              </div>
-            </div>
+            </FormSection>
 
-            {items.length > 0 && (
-              <div className="border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Barang</TableHead>
-                      <TableHead className="text-right">Qty</TableHead>
-                      <TableHead>Kondisi</TableHead>
-                      <TableHead>No. Serial</TableHead>
-                      <TableHead className="text-right">Hapus</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+            <FormSection
+              step={2}
+              title="Material yang diretur"
+              description="Cari material, lalu atur jumlah dan kondisinya."
+              action={
+                items.length > 0 ? (
+                  <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[12px] font-semibold text-primary">
+                    {items.length} baris · {items.reduce((sum, d) => sum + d.quantity, 0)} unit
+                  </span>
+                ) : undefined
+              }
+            >
+              <div className="space-y-3">
+                <MaterialPicker items={allItems} onPick={addPickedItem} />
+
+                {items.length === 0 ? (
+                  <EmptySlot
+                    icon={FormHeaderIcon}
+                    title="Belum ada material"
+                    description="Ketik nama atau kode material di kotak pencarian untuk menambahkannya ke daftar retur."
+                  />
+                ) : (
+                  <ul className="divide-y divide-border/70 overflow-hidden rounded-xl bg-card shadow-[var(--surface-shadow)]">
                     {items.map((d, i) => (
-                      <TableRow key={i}>
-                        <TableCell className="text-sm">{d._item?.name ?? d.itemId}</TableCell>
-                        <TableCell className="text-right font-medium">{d.quantity}</TableCell>
-                        <TableCell>
-                          <Badge variant={d.condition === "good" ? "default" : "destructive"}>
-                            {conditionLabel(d.condition)}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs text-muted-foreground">
-                          {d.serialNumber ?? "-"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-red-500"
-                            onClick={() => setItems_((ds) => ds.filter((_, j) => j !== i))}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+                      <li key={i} className="space-y-2.5 px-3.5 py-3">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[12px] font-semibold tabular-nums text-muted-foreground">
+                            {i + 1}
+                          </span>
+                          <div className="min-w-[10rem] flex-1">
+                            <p className="truncate text-[13.5px] font-medium text-foreground">{d._item?.name ?? `Material #${d.itemId}`}</p>
+                            <p className="mt-0.5 font-mono text-[12px] text-muted-foreground">{d._item?.code}</p>
+                            {d.allocationId ? (
+                              <p className="mt-0.5 text-[11.5px] font-semibold text-primary">Selisih pemasangan #{d.allocationId}</p>
+                            ) : null}
+                          </div>
+                          <div className="ml-auto flex items-center gap-2">
+                            <div className="flex rounded-[10px] bg-muted p-0.5">
+                              {([["good", "Baik"], ["damaged", "Rusak"]] as const).map(([value, label]) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  aria-pressed={d.condition === value}
+                                  onClick={() => updateItem(i, { condition: value })}
+                                  className={`h-8 min-h-0 rounded-lg px-2.5 text-[12.5px] font-semibold transition-all ${
+                                    d.condition === value
+                                      ? value === "good"
+                                        ? "bg-card text-emerald-700 shadow-[0_1px_2px_rgb(16_24_40/0.12)] dark:text-emerald-400"
+                                        : "bg-card text-rose-600 shadow-[0_1px_2px_rgb(16_24_40/0.12)] dark:text-rose-400"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                            <QtyStepper value={d.quantity} onChange={(qty) => updateItem(i, { quantity: qty })} />
+                            <button
+                              type="button"
+                              onClick={() => setItems_((ds) => ds.filter((_, j) => j !== i))}
+                              aria-label={`Hapus ${d._item?.name ?? "material"}`}
+                              className="grid h-9 w-9 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-rose-500/10 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:pl-10">
+                          <Input
+                            value={d.serialNumber ?? ""}
+                            onChange={(e) => updateItem(i, { serialNumber: e.target.value || null })}
+                            placeholder="No. serial (opsional)"
+                            aria-label="Nomor serial"
+                            className="h-9 font-mono text-[13px]"
+                          />
+                          <Input
+                            type="number"
+                            min="0"
+                            value={d.unitPrice || ""}
+                            onChange={(e) => updateItem(i, { unitPrice: parseFloat(e.target.value) || 0 })}
+                            placeholder="Harga satuan (opsional)"
+                            aria-label="Harga satuan"
+                            className="h-9 text-[13px]"
+                          />
+                        </div>
+                      </li>
                     ))}
-                  </TableBody>
-                </Table>
+                  </ul>
+                )}
               </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+            </FormSection>
+          </FormDialogBody>
+          <FormDialogFooter
+            summary={
+              items.length === 0 ? (
+                "Tambahkan minimal satu material."
+              ) : (
+                <span>
+                  <strong className="font-semibold text-foreground">{items.length} baris material</strong> siap diretur
+                </span>
+              )
+            }
+          >
+            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
               Batal
             </Button>
-            <Button
-              onClick={() => saveMutation.mutate()}
-              disabled={items.length === 0 || saveMutation.isPending}
-            >
-              {saveMutation.isPending ? "Menyimpan..." : "Simpan Retur"}
+            <Button onClick={() => saveMutation.mutate()} disabled={items.length === 0 || saveMutation.isPending}>
+              {saveMutation.isPending ? "Menyimpan…" : "Simpan retur"}
             </Button>
-          </DialogFooter>
+          </FormDialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -528,7 +570,7 @@ export default function ReturPage() {
           </DialogHeader>
           {viewData && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-muted/40 text-xs">
+              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-muted/60 text-xs">
                 <div>
                   <span className="text-muted-foreground text-[11px]">No. Referensi:</span>
                   <p className="font-mono font-bold text-foreground">{viewData.referenceNo}</p>
@@ -555,7 +597,7 @@ export default function ReturPage() {
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-foreground">Daftar Barang Diretur:</p>
                   {viewData.items?.map((item: any, i: number) => (
-                    <div key={i} className="p-3 rounded-2xl border border-border/60 bg-muted/20 space-y-1.5">
+                    <div key={i} className="p-3 rounded-2xl bg-muted/60 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-bold text-xs text-foreground">{item.itemName ?? item.itemId}</span>
                         <Badge variant={item.condition === "good" ? "default" : "destructive"} className="text-[10px]">
